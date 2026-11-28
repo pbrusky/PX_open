@@ -16,7 +16,6 @@
         <file>resources/qml/fullscreen/FullscreenManager.qml</file>
         <file>resources/qml/fullscreen/FullscreenCamera.qml</file>
         <file>resources/qml/fullscreen/FullscreenTimeline.qml</file>
-        <file>resources/qml/fullscreen/FullscreenToolbar.qml</file>
         <file>resources/qml/fullscreen/FullscreenTopBar.qml</file>
         <file>resources/qml/fullscreen/FullscreenLoadingOverlay.qml</file>
         <file>resources/qml/fullscreen/LiveFullscreenLayers.qml</file>
@@ -26,26 +25,16 @@
         <file>resources/qml/fullscreen/ExportConfirmPopup.qml</file>
 
         <!-- Settings / Pages -->
-        <file>resources/qml/aboutSettings.qml</file>
-        <file>resources/qml/camerasSettings.qml</file>
-        <file>resources/qml/generalSettings.qml</file>
-        <file>resources/qml/ManualAddDialog.qml</file>
-        <file>resources/qml/SettingsPage.qml</file>
         <file>resources/qml/Sidebar.qml</file>
         <file>resources/qml/StartupPage.qml</file>
         <file>resources/qml/TopBar.qml</file>
-        <file>resources/qml/EventPlayback.qml</file>
 
         <!-- Components -->
         <file>resources/qml/components/NxStyle.qml</file>
         <file>resources/qml/components/CameraTree.qml</file>
         <file>resources/qml/components/CameraGrid.qml</file>
         <file>resources/qml/components/CameraTile.qml</file>
-        <file>resources/qml/components/CameraView.qml</file>
         <file>resources/qml/components/IconButton.qml</file>
-        <file>resources/qml/components/Panel.qml</file>
-        <file>resources/qml/components/ServerItem.qml</file>
-        <file>resources/qml/components/Timeline.qml</file>
         <file>resources/qml/components/CameraTileOverlay.qml</file>
         <file>resources/qml/components/ServerView.qml</file>
         <file>resources/qml/components/CameraDropHandler.qml</file>
@@ -63,14 +52,8 @@
         <file>resources/qml/components/popups/ShortcutHelpPopup.qml</file>
 
         <!-- NEW Timeline Components -->
-        <file>resources/qml/components/timeline/index.qml</file>
         <file>resources/qml/components/timeline/TimelineRuler.qml</file>
         <file>resources/qml/components/timeline/TimelineSegments.qml</file>
-        <file>resources/qml/components/timeline/TimelineEvents.qml</file>
-        <file>resources/qml/components/timeline/TimelineScrubber.qml</file>
-        <file>resources/qml/components/timeline/TimelineHoverPreview.qml</file>
-        <file>resources/qml/components/timeline/TimelineMouseHandler.qml</file>
-        <file>resources/qml/components/timeline/TimelineAutoHide.qml</file>
 
         <!-- js -->
         <file>resources/qml/js/CameraUtils.js</file>
@@ -82,10 +65,8 @@
         <file>resources/qml/navigation/NavigationRouter.qml</file>
 
         <!-- html -->
-        <file>resources/html/mp4player.html</file>
 
         <!-- Test Page -->
-        <file>resources/qml/TestIcons.qml</file>
 
         <!-- Assets -->
         <file>assets/icon.png</file>
@@ -96,33 +77,17 @@
         <!-- Icon Assets -->
         <file>assets/icons/play.svg</file>
         <file>assets/icons/pause.svg</file>
-        <file>assets/icons/camera.svg</file>
-        <file>assets/icons/events.svg</file>
         <file>assets/icons/exit_fullscreen.svg</file>
-        <file>assets/icons/fastforward.svg</file>
         <file>assets/icons/fullscreen.svg</file>
-        <file>assets/icons/home.svg</file>
-        <file>assets/icons/rewind.svg</file>
         <file>assets/icons/search.svg</file>
         <file>assets/icons/server.svg</file>
-        <file>assets/icons/settings.svg</file>
-        <file>assets/icons/stop.svg</file>
-        <file>assets/icons/timeline.svg</file>
-        <file>assets/icons/user.svg</file>
 
         <!-- NX Style Icons -->
-        <file>assets/icons/nx/home.svg</file>
         <file>assets/icons/nx/cameras.svg</file>
-        <file>assets/icons/nx/events.svg</file>
-        <file>assets/icons/nx/timeline.svg</file>
-        <file>assets/icons/nx/settings.svg</file>
         <file>assets/icons/nx/server.svg</file>
         <file>assets/icons/nx/search.svg</file>
         <file>assets/icons/nx/fullscreen.svg</file>
         <file>assets/icons/nx/exit_fullscreen.svg</file>
-        <file>assets/icons/nx/stop.svg</file>
-        <file>assets/icons/nx/fastforward.svg</file>
-        <file>assets/icons/nx/rewind.svg</file>
         <file>assets/icons/nx/arrow-left.svg</file>
         <file>assets/icons/nx/arrow-right.svg</file>
         <file>assets/icons/nx/arrow-up.svg</file>
