@@ -104,6 +104,8 @@ FrigateAPI::FrigateAPI(QObject* parent)
     });
     connect(m_streamManager, &FrigateStreamManager::cameraStatsChanged,
             this, &FrigateAPI::cameraStatsChanged);
+    connect(m_streamManager, &FrigateStreamManager::cameraHwDeviceChanged,
+            this, &FrigateAPI::cameraHwDeviceChanged);
     connect(m_streamManager, &FrigateStreamManager::fullscreenFrameReady,
             this, &FrigateAPI::fullscreenFrameReady);
     connect(m_streamManager, &FrigateStreamManager::fullscreenUsingSub,
@@ -436,6 +438,11 @@ int FrigateAPI::cameraBitrateKbps(const QString& cameraName) const
 QString FrigateAPI::cameraCodec(const QString& cameraName) const
 {
     return m_streamManager ? m_streamManager->cameraCodec(cameraName) : QString();
+}
+
+QString FrigateAPI::cameraHwDevice(const QString& cameraName) const
+{
+    return m_streamManager ? m_streamManager->cameraHwDevice(cameraName) : QString();
 }
 
 bool FrigateAPI::isFullscreenTrueMain(const QString& cameraName) const

@@ -19,6 +19,7 @@ Item {
     property real fps: 0
     property int bitrateKbps: 0
     property string codec: ""
+    property string hwDevice: ""
     property string streamType: ""
 
     property var frameQueue: null
@@ -48,6 +49,7 @@ Item {
             tile.fps = 0
             tile.bitrateKbps = 0
             tile.codec = ""
+            tile.hwDevice = ""
         }
     }
 
@@ -63,6 +65,8 @@ Item {
                 bitrateKbps = frigateRef.cameraBitrateKbps(cameraName) || 0
             if (typeof frigateRef.cameraCodec === "function")
                 codec = frigateRef.cameraCodec(cameraName) || ""
+            if (typeof frigateRef.cameraHwDevice === "function")
+                hwDevice = frigateRef.cameraHwDevice(cameraName) || ""
         } catch (e) {}
     }
 
@@ -76,6 +80,10 @@ Item {
             fps = f || 0
             bitrateKbps = br || 0
             codec = c || ""
+        }
+        function onCameraHwDeviceChanged(name, device) {
+            if (name === cameraName)
+                hwDevice = device || ""
         }
         function onMotionActivityLoaded(camId, points) {
             if (camId === cameraName && points && points.length)
@@ -285,8 +293,25 @@ Item {
                 width: parent.width
                 Text { text: "Codec"; color: "#888"; font.pixelSize: 13; width: 90 }
                 Text {
-                    text: codec !== "" ? codec.toUpperCase() : "—"
+                    text: codec !== "" ? codec.replace(/ \((HW|SW)\)/, "").toUpperCase() : "—"
                     color: "white"
+                    font.pixelSize: 13
+                }
+            }
+            Row {
+                spacing: 8
+                width: parent.width
+                Text { text: "Decoding"; color: "#888"; font.pixelSize: 13; width: 90 }
+                Text {
+                    text: {
+                        if (codec.indexOf("(HW)") !== -1)
+                            return hwDevice !== "" ? hwDevice : "Hardware"
+                        if (codec.indexOf("(SW)") !== -1)
+                            return "Software"
+                        return "—"
+                    }
+                    color: codec.indexOf("(HW)") !== -1 ? "#81C784"
+                           : codec.indexOf("(SW)") !== -1 ? "#FFB74D" : "white"
                     font.pixelSize: 13
                 }
             }

@@ -453,7 +453,7 @@ Item {
         selectCamera(list[idx].id)
     }
 
-    Component.onCompleted: loadState()
+    Component.onCompleted: { loadState(); tree.refreshDecodeStates() }
     onServerKeyChanged: loadState()
     onLegacyServerKeyChanged: loadState()
     onCameraListChanged: rebuild()
@@ -588,6 +588,7 @@ Item {
                 property var dataRow: modelData
                 property string camKey: norm(modelData.id)
                 property bool isOnline: tree.onlineState[camKey] !== false
+                property string decodeMode: tree.decodeState[camKey] || ""
                 property bool isHeader: modelData.kind === "header"
                 property bool isEmpty: modelData.kind === "empty"
                 height: isHeader ? 28 : (isEmpty ? 30 : 34)
@@ -697,13 +698,36 @@ Item {
                     Text {
                         anchors.left: parent.left
                         anchors.leftMargin: 44
-                        anchors.right: star.left
+                        anchors.right: decodeBadge.left
                         anchors.rightMargin: 4
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData.name || ""
                         color: nx.text
                         font.pixelSize: 13
                         elide: Text.ElideRight
+                    }
+
+                    Rectangle {
+                        id: decodeBadge
+                        anchors.right: star.left
+                        anchors.rightMargin: 4
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: row.decodeMode !== "" ? decodeBadgeText.implicitWidth + 10 : 0
+                        height: row.decodeMode !== "" ? 15 : 0
+                        radius: 2
+                        visible: row.decodeMode !== ""
+                        color: row.decodeMode === "HW" ? "#1E3A2B" : "#3A2E1E"
+                        border.color: row.decodeMode === "HW" ? "#81C784" : "#FFB74D"
+                        border.width: 1
+
+                        Text {
+                            id: decodeBadgeText
+                            anchors.centerIn: parent
+                            text: row.decodeMode
+                            color: row.decodeMode === "HW" ? "#81C784" : "#FFB74D"
+                            font.pixelSize: 10
+                            font.bold: true
+                        }
                     }
 
                     Image {
@@ -813,12 +837,43 @@ Item {
     // failure; only then is it marked offline.
     // ------------------------------------------------------------------
     property var onlineState: ({})
+    property var decodeState: ({})
+
+    function decodeModeFromCodec(codec) {
+        var c = "" + (codec || "")
+        return c.indexOf("(HW)") !== -1 ? "HW"
+             : c.indexOf("(SW)") !== -1 ? "SW" : ""
+    }
+
+    function refreshDecodeStates() {
+        if (!frigateRef || typeof frigateRef.cameraCodec !== "function")
+            return
+        var next = {}
+        var cams = allCameras()
+        for (var i = 0; i < cams.length; i++) {
+            var codec = frigateRef.cameraCodec(cams[i].id) || ""
+            next[norm(cams[i].id)] = decodeModeFromCodec(codec)
+        }
+        tree.decodeState = next
+    }
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: frigateRef !== null && frigateRef !== undefined
+        onTriggered: tree.refreshDecodeStates()
+    }
 
     Connections {
         target: frigateRef
         ignoreUnknownSignals: true
         enabled: frigateRef !== null && frigateRef !== undefined
-        function onCamerasLoaded() { rebuild() }
+        function onCamerasLoaded() { rebuild(); tree.refreshDecodeStates() }
+        function onCameraStatsChanged(name, resolution, fps, bitrateKbps, codec) {
+            var ex = Object.assign({}, tree.decodeState)
+            ex[norm(name)] = tree.decodeModeFromCodec(codec)
+            tree.decodeState = ex
+        }
         function onCameraOnline(name) {
             var ex = tree.onlineState
             ex[norm(name)] = true

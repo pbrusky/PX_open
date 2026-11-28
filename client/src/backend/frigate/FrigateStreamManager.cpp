@@ -187,6 +187,12 @@ void FrigateStreamManager::startGridWorker(const QString& cameraName,
         emit cameraStatsChanged(cameraName, resolution, fps, bitrateKbps, codec);
     }, Qt::QueuedConnection);
 
+    connect(worker, &FFmpegWorker::hwDeviceChanged, this,
+            [this, cameraName](const QString& device) {
+        m_statHwDevice[cameraName] = device;
+        emit cameraHwDeviceChanged(cameraName, device);
+    }, Qt::QueuedConnection);
+
     QThread* thread = new QThread(nullptr);
     m_threads.insert(cameraName, thread);
 
@@ -269,6 +275,12 @@ void FrigateStreamManager::startFullscreenWorker(const QString& cameraName,
         m_statBitrate[cameraName] = bitrateKbps;
         m_statCodec[cameraName] = codec;
         emit cameraStatsChanged(cameraName, resolution, fps, bitrateKbps, codec);
+    }, Qt::QueuedConnection);
+
+    connect(worker, &FFmpegWorker::hwDeviceChanged, this,
+            [this, cameraName](const QString& device) {
+        m_statHwDevice[cameraName] = device;
+        emit cameraHwDeviceChanged(cameraName, device);
     }, Qt::QueuedConnection);
 
     connect(worker, &FFmpegWorker::openInputFailed, this,
@@ -425,6 +437,7 @@ void FrigateStreamManager::stopStream(const QString& cameraName)
     m_statFps.remove(cameraName);
     m_statBitrate.remove(cameraName);
     m_statCodec.remove(cameraName);
+    m_statHwDevice.remove(cameraName);
 
     if (m_playbackWorkers.contains(cameraName)) {
         FFmpegWorker* worker = m_playbackWorkers.take(cameraName);
@@ -500,6 +513,7 @@ void FrigateStreamManager::stopAllStreamsAndWait(int timeoutMs)
     m_statFps.clear();
     m_statBitrate.clear();
     m_statCodec.clear();
+    m_statHwDevice.clear();
 
     for (FFmpegWorker* w : workers) {
         if (!w)
@@ -562,4 +576,9 @@ int FrigateStreamManager::cameraBitrateKbps(const QString& cameraName) const
 QString FrigateStreamManager::cameraCodec(const QString& cameraName) const
 {
     return m_statCodec.value(cameraName);
+}
+
+QString FrigateStreamManager::cameraHwDevice(const QString& cameraName) const
+{
+    return m_statHwDevice.value(cameraName);
 }

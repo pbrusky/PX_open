@@ -42,6 +42,7 @@ public:
     double fps() const { return m_fps; }
     int bitrateKbps() const { return m_bitrateKbps; }
     QString codec() const { return m_codec; }
+    QString hwDevice() const { return m_hwDeviceName; }
 
     bool isAbortRequested() const { return m_abort.load(); }
 
@@ -59,6 +60,7 @@ signals:
     void statsChanged();
     void statsUpdated(const QString& resolution, double fps,
                       int bitrateKbps, const QString& codec);
+    void hwDeviceChanged(const QString& device);
 
 private:
     struct HwCandidate {
@@ -98,6 +100,7 @@ private:
     double m_fps = 0.0;
     int m_bitrateKbps = 0;
     QString m_codec;
+    QString m_hwDeviceName;
 
     AVBufferRef* m_hwDeviceCtx = nullptr;
     AVPixelFormat m_hwPixFmt = AV_PIX_FMT_NONE;

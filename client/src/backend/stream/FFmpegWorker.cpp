@@ -74,6 +74,10 @@ void FFmpegWorker::clearHw()
     }
     m_hwPixFmt = AV_PIX_FMT_NONE;
     m_usingHw = false;
+    if (!m_hwDeviceName.isEmpty()) {
+        m_hwDeviceName.clear();
+        emit hwDeviceChanged(QString());
+    }
 }
 
 QVector<FFmpegWorker::HwCandidate> FFmpegWorker::hwCandidates()
@@ -166,6 +170,8 @@ bool FFmpegWorker::initHwDevice(AVCodecContext* ctx, const HwCandidate& candidat
 
     m_hwPixFmt = candidate.pixFmt;
     m_usingHw = true;
+    m_hwDeviceName = QString::fromUtf8(candidate.name);
+    emit hwDeviceChanged(m_hwDeviceName);
     return true;
 }
 

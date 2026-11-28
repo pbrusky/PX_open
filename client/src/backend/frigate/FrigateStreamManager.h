@@ -46,6 +46,7 @@ public:
     Q_INVOKABLE double cameraFps(const QString& cameraName) const;
     Q_INVOKABLE int cameraBitrateKbps(const QString& cameraName) const;
     Q_INVOKABLE QString cameraCodec(const QString& cameraName) const;
+    Q_INVOKABLE QString cameraHwDevice(const QString& cameraName) const;
 
     Q_INVOKABLE bool isFullscreenTrueMain(const QString& cameraName) const;
 
@@ -54,6 +55,7 @@ signals:
     void cameraOffline(QString id);
     void cameraStatsChanged(QString cameraName, QString resolution,
                             double fps, int bitrateKbps, QString codec);
+    void cameraHwDeviceChanged(QString cameraName, QString device);
     void fullscreenFrameReady(QString cameraName);
     void fullscreenUsingSub(QString cameraName);
     void fullscreenMainStatus(QString cameraName, bool isTrueMain);
@@ -96,6 +98,7 @@ private:
     QHash<QString, double>  m_statFps;
     QHash<QString, int>     m_statBitrate;
     QHash<QString, QString> m_statCodec;
+    QHash<QString, QString> m_statHwDevice;
 };
 
 #endif

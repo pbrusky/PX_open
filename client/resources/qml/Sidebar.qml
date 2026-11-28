@@ -24,6 +24,7 @@ Item {
     signal requestRemoveCamera(string cameraId)
     signal navigate(string page)
     signal cameraDropped(real x, real y, string cameraName)
+    signal cameraStatusRequested()
 
     property var cameraList: []
     property string selectedCameraId: ""
@@ -55,6 +56,10 @@ Item {
                 id: serverNameContextMenu
                 x: serverNameContainer.x
                 y: serverNameContainer.height
+                MenuItem {
+                    text: "Camera Status"
+                    onTriggered: sidebar.cameraStatusRequested()
+                }
                 MenuItem {
                     text: "Add Camera"
                     onTriggered: sidebar.navigate("addCamera")
