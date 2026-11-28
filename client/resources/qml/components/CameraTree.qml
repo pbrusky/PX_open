@@ -10,6 +10,7 @@ Item {
     property var frigateRef
     property var cameraList: []
     property string serverKey: ""
+    property string legacyServerKey: ""
     property string selectedCameraId: ""
 
     signal cameraSelected(string cameraId)
@@ -73,7 +74,27 @@ Item {
         settings.setValue(k, JSON.stringify(value))
     }
 
+    // Older versions keyed these settings by IP. Copy them over to the
+    // server-name key so favorites survive an IP change.
+    function migrateLegacyKeys() {
+        if (!legacyServerKey || legacyServerKey === serverKey)
+            return
+        var suffixes = ["favorites", "groups", "groupOrder", "expanded"]
+        for (var i = 0; i < suffixes.length; i++) {
+            var newKey = storageKey(suffixes[i])
+            var oldKey = suffixes[i] + "_" + legacyServerKey
+            var current = settings.value(newKey, "")
+            var old = settings.value(oldKey, "")
+            if ((typeof current !== "string" || current.length === 0)
+                    && typeof old === "string" && old.length > 0) {
+                settings.setValue(newKey, old)
+                settings.setValue(oldKey, "")
+            }
+        }
+    }
+
     function loadState() {
+        migrateLegacyKeys()
         favoriteIds = readArray(storageKey("favorites"))
 
         var g = readObject(storageKey("groups"))
@@ -434,6 +455,7 @@ Item {
 
     Component.onCompleted: loadState()
     onServerKeyChanged: loadState()
+    onLegacyServerKeyChanged: loadState()
     onCameraListChanged: rebuild()
     onSelectedCameraIdChanged: { /* highlight is bound directly in the delegate */ }
 

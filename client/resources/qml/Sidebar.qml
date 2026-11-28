@@ -105,11 +105,20 @@ Item {
                 anchors.fill: parent
                 frigateRef: sidebar.frigateRef
                 cameraList: sidebar.cameraList
-                serverKey: (sidebar.frigateRef
-                            && sidebar.frigateRef.serverIp
-                            && ("" + sidebar.frigateRef.serverIp).length)
-                           ? ("" + sidebar.frigateRef.serverIp)
-                           : sidebar.serverName
+                // Key favorites/groups by the server name (stable across IP
+                // changes), falling back to IP/address when no name is known.
+                serverKey: (sidebar.serverName && sidebar.serverName.length)
+                           ? sidebar.serverName
+                           : ((sidebar.frigateRef
+                               && sidebar.frigateRef.serverIp
+                               && ("" + sidebar.frigateRef.serverIp).length)
+                              ? ("" + sidebar.frigateRef.serverIp)
+                              : "default")
+                legacyServerKey: (sidebar.frigateRef
+                                  && sidebar.frigateRef.serverIp
+                                  && ("" + sidebar.frigateRef.serverIp).length)
+                                 ? ("" + sidebar.frigateRef.serverIp)
+                                 : ""
                 selectedCameraId: sidebar.selectedCameraId
 
                 onCameraSelected: function(cameraId) {
