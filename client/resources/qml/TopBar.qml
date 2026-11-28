@@ -153,7 +153,10 @@ Item {
         //
         Rectangle {
             id: serverNameContainer
-            width: Math.min(serverNameText.implicitWidth + 24, parent.width * 0.5)
+            // Size against the whole top bar, not the button row (whose width
+            // depends on this item) so long names are not truncated.
+            width: Math.min(serverNameText.implicitWidth + 24,
+                            Math.max(160, topbarWrapper.width - 220))
             height: parent.height
             color: "transparent"
 
@@ -163,7 +166,7 @@ Item {
                 text: topbarWrapper.serverName !== "" ? topbarWrapper.serverName : "Frigate System"
                 color: NxStyle.text
                 font.pixelSize: 16
-                elide: Text.ElideRight
+                elide: Text.ElideNone
             }
 
             MouseArea {

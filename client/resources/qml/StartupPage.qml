@@ -86,7 +86,7 @@ Rectangle {
         var moduleUrl = "http://" + auth + addr + ":" + port
 
         if (!frigateRef)
-            return
+            return false
 
         if (typeof frigateRef.stopAllStreams === "function")
             frigateRef.stopAllStreams()
@@ -98,7 +98,20 @@ Rectangle {
         frigateRef.loadModuleInformation()
         frigateRef.loadCameras()
 
-        root.serverSelected("Frigate System", addr, apiPort, port)
+        // Use the name broadcast by the server module (config.json
+        // "system_name") instead of a generic label. Fall back to the address
+        // for servers added manually that were never discovered.
+        var discoveredName = ""
+        for (var i = 0; i < servers.length; i++) {
+            if (servers[i].address === addr) {
+                discoveredName = servers[i].name || ""
+                break
+            }
+        }
+        if (discoveredName === "")
+            discoveredName = "Frigate (" + addr + ")"
+
+        root.serverSelected(discoveredName, addr, apiPort, port)
         return true
     }
 
