@@ -178,7 +178,19 @@ ApplicationWindow {
 
     Component.onCompleted: { Qt.callLater(function() { session.performAutoConnect() }); FullscreenHelper.startIdleCursor(10000) }
     Connections { target: FullscreenHelper; function onCursorHiddenChanged() { if (FullscreenHelper.cursorHidden) mainWindow.selectedCameraId = "" } }
-    Timer { id: frigatePollTimer; interval: 1500; repeat: true; onTriggered: { if (frigateRef) frigateRef.loadCameras() } }
+    Timer {
+        id: frigatePollTimer
+        interval: 1500
+        repeat: true
+        onTriggered: {
+            // Don't poll before a server is connected — that only produces
+            // HostNotFoundError warnings on the startup page.
+            if (!contentLoader.startupDone || !serverName || serverName.length === 0)
+                return
+            if (frigateRef)
+                frigateRef.loadCameras()
+        }
+    }
     Loader { id: fullscreenManagerLoader; source: "qrc:/app/resources/qml/fullscreen/FullscreenManager.qml"; asynchronous: false; visible: false; onLoaded: { var fm = fullscreenManagerLoader.item; fm.mainWindow = mainWindow; fm.frigateRef = frigateRef; mainWindow.fullscreenManager = fm } }
     Loader { id: dropHandlerLoader; source: "qrc:/app/resources/qml/components/CameraDropHandler.qml"; asynchronous: false; visible: false; onLoaded: { var dh = dropHandlerLoader.item; dh.mainWindow = mainWindow; dh.contentLoader = contentLoader; mainWindow.dropHandler = dh } }
 

@@ -408,8 +408,11 @@ def build_defaults() -> dict:
         "go2rtc_container_name": go2rtc_container,
 
         "frigate_service_name": os.getenv("FRIGATE_SERVICE_NAME", "frigate"),
-        # Static fallback only — live version is preferred via fetch_frigate_version()
-        "frigate_version": os.getenv("FRIGATE_VERSION", "0.18"),
+        # Prefer the live Frigate version when creating a fresh config so the
+        # file records the full version (e.g. 0.18.3-a19e23a), not just a major.
+        "frigate_version": (os.getenv("FRIGATE_VERSION")
+                            or fetch_frigate_version()
+                            or "0.18.3"),
         "frigate_api_enabled": True,
 
         "frigate_media_path": media_path,
@@ -460,11 +463,21 @@ def load_user_config() -> dict:
                 merged[key] = defaults[key]
                 fixed = True
 
+        # Normalise an abbreviated version such as "18" or "0.18" to the full
+        # version so config.json records what Frigate actually reports.
+        version_value = str(merged.get("frigate_version") or "")
+        if version_value.count(".") < 2:
+            merged["frigate_version"] = (fetch_frigate_version()
+                                         or os.getenv("FRIGATE_VERSION")
+                                         or "0.18.3")
+            print(f"[CONFIG] Upgraded frigate_version to {merged['frigate_version']}")
+            fixed = True
+
         if fixed:
             try:
                 with open(CONFIG_FILE, "w", encoding="utf-8") as f:
                     json.dump(merged, f, indent=4)
-                print(f"[CONFIG] Updated path(s) in {CONFIG_FILE} for this OS")
+                print(f"[CONFIG] Updated config.json")
             except Exception as e:
                 print(f"[CONFIG] Could not rewrite config.json: {e}")
 
@@ -527,13 +540,13 @@ if os.getenv("FRIGATE_MEDIA_PATH"):
 if os.getenv("FRIGATE_CACHE_PATH"):
     FRIGATE_CACHE_PATH = Path(os.getenv("FRIGATE_CACHE_PATH"))
 
-# Live Frigate version (preferred) → config/env fallback → "0.18"
+# Live Frigate version (preferred) → config/env fallback → "0.18.3"
 _live_version = fetch_frigate_version()
 if _live_version:
     FRIGATE_VERSION = _live_version
     print(f"[CONFIG] Frigate version (live): {FRIGATE_VERSION}")
 else:
-    FRIGATE_VERSION = str(_cfg.get("frigate_version") or os.getenv("FRIGATE_VERSION") or "0.18")
+    FRIGATE_VERSION = str(_cfg.get("frigate_version") or os.getenv("FRIGATE_VERSION") or "0.18.3")
     print(f"[CONFIG] Frigate version (fallback): {FRIGATE_VERSION}")
 
 print(f"[CONFIG] Config file : {CONFIG_FILE}")

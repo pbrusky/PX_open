@@ -19,6 +19,13 @@ from config import (
     FRIGATE_SERVICE_NAME
 )
 
+# Version is shared by config.py (live API → config.json → default).
+# Keep this defensive so older deployed config.py files still work.
+try:
+    from config import FRIGATE_VERSION as _shared_frigate_version
+except Exception:
+    _shared_frigate_version = None
+
 # ---------------------------------------------------------
 # UTILITIES
 # ---------------------------------------------------------
@@ -175,7 +182,7 @@ def _ensure_frigate_base(cfg):
     cfg.setdefault("record", {"enabled": False})
     cfg.setdefault("snapshots", {"enabled": False})
     cfg.setdefault("cameras", {})
-    cfg.setdefault("version", "0.17-0")
+    cfg.setdefault("version", _shared_frigate_version or "0.18.3")
     return cfg
 
 def ensure_camera_in_frigate(cam_id, rtsp_url, record=True):
