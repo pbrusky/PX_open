@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QString>
 #include <QImage>
+#include <QVector>
 #include <atomic>
 #include <memory>
 
@@ -60,12 +61,20 @@ signals:
                       int bitrateKbps, const QString& codec);
 
 private:
+    struct HwCandidate {
+        AVHWDeviceType type;
+        AVPixelFormat pixFmt;
+        const char* name;
+    };
+
     void decodeLoop();
     void updateStats(AVFormatContext* fmtCtx,
                      AVCodecContext* codecCtx,
                      AVStream* videoStream);
 
-    bool initHwDevice(AVCodecContext* ctx);
+    static QVector<HwCandidate> hwCandidates();
+    static void configureCodecContext(AVCodecContext* ctx, bool highQuality);
+    bool initHwDevice(AVCodecContext* ctx, const HwCandidate& candidate);
     bool openCodec(AVCodecContext** codecCtx,
                    const AVCodec* codec,
                    AVCodecParameters* params,

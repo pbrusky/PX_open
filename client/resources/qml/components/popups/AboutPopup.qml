@@ -158,8 +158,7 @@ Item {
 
             InfoRow {
                 label: "Hardware Decoding:"
-                value: AboutInfo.hardwareDecoding ? "Enabled" : "Disabled"
-                valueTextColor: AboutInfo.hardwareDecoding ? "#81C784" : "#FF8A80"
+                value: "Automatic (software fallback)"
             }
 
             InfoRow {

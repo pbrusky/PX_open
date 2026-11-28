@@ -250,15 +250,6 @@ QStringList AboutInfo::gpuList() const
     return m_gpuList;
 }
 
-bool AboutInfo::hardwareDecoding() const
-{
-    if (qgetenv("QT_OPENGL") == "software")
-        return false;
-    if (qgetenv("QT_FFMPEG_HWACCEL") == "none")
-        return false;
-    return true;
-}
-
 QString AboutInfo::graphicsApi() const
 {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)

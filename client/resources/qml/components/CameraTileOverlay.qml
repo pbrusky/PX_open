@@ -20,6 +20,11 @@ Item {
     readonly property color plate: "#000000E6"
     readonly property color plateText: "#F1F3F5"
 
+    // FFmpegWorker appends " (HW)" or " (SW)" to the codec name based on the
+    // decoder actually selected for this camera (with per-camera fallback).
+    readonly property string decodeMode: codec.indexOf("(HW)") !== -1 ? "HW"
+                                         : codec.indexOf("(SW)") !== -1 ? "SW" : ""
+
     HoverHandler {
         id: hover
     }
@@ -98,6 +103,27 @@ Item {
                 color: overlay.plateText
                 font.pixelSize: 12
                 font.bold: true
+            }
+
+            // Always-visible decode mode for this camera.
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: overlay.decodeMode !== ""
+                width: decodeText.implicitWidth + 10
+                height: 16
+                radius: 2
+                color: overlay.decodeMode === "HW" ? "#1E3A2B" : "#3A2E1E"
+                border.color: overlay.decodeMode === "HW" ? "#81C784" : "#FFB74D"
+                border.width: 1
+
+                Text {
+                    id: decodeText
+                    anchors.centerIn: parent
+                    text: overlay.decodeMode
+                    color: overlay.decodeMode === "HW" ? "#81C784" : "#FFB74D"
+                    font.pixelSize: 10
+                    font.bold: true
+                }
             }
         }
     }

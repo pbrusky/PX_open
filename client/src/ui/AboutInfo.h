@@ -8,7 +8,6 @@ class AboutInfo : public QObject {
 
     Q_PROPERTY(QStringList gpuList READ gpuList NOTIFY gpuListChanged)
     Q_PROPERTY(bool gpusLoading READ gpusLoading NOTIFY gpusLoadingChanged)
-    Q_PROPERTY(bool hardwareDecoding READ hardwareDecoding CONSTANT)
     Q_PROPERTY(QString graphicsApi READ graphicsApi CONSTANT)
     Q_PROPERTY(QString qtVersion READ qtVersion CONSTANT)
     Q_PROPERTY(QString osName READ osName CONSTANT)
@@ -23,7 +22,6 @@ public:
     QStringList gpuList() const;
     bool gpusLoading() const { return m_gpusLoading; }
 
-    bool hardwareDecoding() const;
     QString graphicsApi() const;
 
     QString qtVersion() const;

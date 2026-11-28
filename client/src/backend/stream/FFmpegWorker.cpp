@@ -76,63 +76,93 @@ void FFmpegWorker::clearHw()
     m_usingHw = false;
 }
 
+QVector<FFmpegWorker::HwCandidate> FFmpegWorker::hwCandidates()
+{
+#ifdef Q_OS_WIN
+    // D3D12VA accepts streams that D3D11VA rejects on current Intel drivers,
+    // so try it first, then fall through the remaining hardware paths.
+    return {
+        { AV_HWDEVICE_TYPE_D3D12VA, AV_PIX_FMT_D3D12,     "D3D12VA" },
+        { AV_HWDEVICE_TYPE_D3D11VA, AV_PIX_FMT_D3D11,     "D3D11VA" },
+        { AV_HWDEVICE_TYPE_DXVA2,   AV_PIX_FMT_DXVA2_VLD, "DXVA2" },
+        { AV_HWDEVICE_TYPE_QSV,     AV_PIX_FMT_QSV,       "QSV" },
+    };
+#else
+    return {
+        { AV_HWDEVICE_TYPE_VAAPI, AV_PIX_FMT_VAAPI, "VAAPI" },
+        { AV_HWDEVICE_TYPE_CUDA,  AV_PIX_FMT_CUDA,  "CUDA" },
+    };
+#endif
+}
+
+void FFmpegWorker::configureCodecContext(AVCodecContext* ctx, bool highQuality)
+{
+    if (highQuality) {
+        ctx->thread_count = 4;
+        ctx->flags |= AV_CODEC_FLAG_LOW_DELAY;
+    } else {
+        ctx->flags |= AV_CODEC_FLAG_LOW_DELAY;
+        ctx->flags2 |= AV_CODEC_FLAG2_FAST;
+        ctx->thread_count = 2;
+    }
+}
+
 enum AVPixelFormat FFmpegWorker::getHwFormat(AVCodecContext* ctx, const enum AVPixelFormat* pix_fmts)
 {
     FFmpegWorker* self = static_cast<FFmpegWorker*>(ctx->opaque);
+    if (!self)
+        return avcodec_default_get_format(ctx, pix_fmts);
 
-    if (self) {
-        for (const enum AVPixelFormat* p = pix_fmts; *p != AV_PIX_FMT_NONE; p++) {
-            if (*p == self->m_hwPixFmt) {
+    // Prefer the device selected in openCodec().
+    for (const enum AVPixelFormat* p = pix_fmts; *p != AV_PIX_FMT_NONE; ++p) {
+        if (*p == self->m_hwPixFmt) {
+            self->m_usingHw = true;
+            return *p;
+        }
+    }
+
+    // Otherwise accept any other hardware format this decoder offers and
+    // switch the context to the matching device.
+    for (const HwCandidate& candidate : hwCandidates()) {
+        if (candidate.pixFmt == self->m_hwPixFmt)
+            continue;
+        for (const enum AVPixelFormat* p = pix_fmts; *p != AV_PIX_FMT_NONE; ++p) {
+            if (*p == candidate.pixFmt && self->initHwDevice(ctx, candidate)) {
                 self->m_usingHw = true;
                 return *p;
             }
         }
-
-        // This camera/codec/profile may not support hardware acceleration even
-        // though the GPU device itself was created. Keep decoding in software
-        // instead of leaving libavcodec without a usable output format.
-        self->m_usingHw = false;
     }
 
+    // No usable hardware output format for this camera/codec/profile.
+    if (ctx->hw_device_ctx)
+        av_buffer_unref(&ctx->hw_device_ctx);
+    self->clearHw();
+    self->m_usingHw = false;
     return avcodec_default_get_format(ctx, pix_fmts);
 }
 
-bool FFmpegWorker::initHwDevice(AVCodecContext* ctx)
+bool FFmpegWorker::initHwDevice(AVCodecContext* ctx, const HwCandidate& candidate)
 {
     clearHw();
 
-    AVHWDeviceType type = AV_HWDEVICE_TYPE_NONE;
-
-#ifdef Q_OS_WIN
-    type = AV_HWDEVICE_TYPE_D3D11VA;
-#else
-    type = av_hwdevice_find_type_by_name("vaapi");
-    if (type == AV_HWDEVICE_TYPE_NONE)
-        type = av_hwdevice_find_type_by_name("cuda");
-#endif
-
-    if (type == AV_HWDEVICE_TYPE_NONE)
+    if (candidate.type == AV_HWDEVICE_TYPE_NONE)
         return false;
 
-    if (av_hwdevice_ctx_create(&m_hwDeviceCtx, type, nullptr, nullptr, 0) < 0) {
+    if (av_hwdevice_ctx_create(&m_hwDeviceCtx, candidate.type, nullptr, nullptr, 0) < 0) {
         clearHw();
         return false;
     }
 
+    if (ctx->hw_device_ctx)
+        av_buffer_unref(&ctx->hw_device_ctx);
     ctx->hw_device_ctx = av_buffer_ref(m_hwDeviceCtx);
     ctx->opaque = this;
     ctx->get_format = getHwFormat;
 
-#ifdef Q_OS_WIN
-    m_hwPixFmt = AV_PIX_FMT_D3D11;
-#else
-    if (type == AV_HWDEVICE_TYPE_CUDA)
-        m_hwPixFmt = AV_PIX_FMT_CUDA;
-    else
-        m_hwPixFmt = AV_PIX_FMT_VAAPI;
-#endif
-
+    m_hwPixFmt = candidate.pixFmt;
     m_usingHw = true;
+    qDebug() << "[FFmpegWorker] Hardware decode device:" << candidate.name;
     return true;
 }
 
@@ -141,6 +171,34 @@ bool FFmpegWorker::openCodec(AVCodecContext** codecCtx,
                              AVCodecParameters* params,
                              bool tryHw)
 {
+    if (tryHw) {
+        // Try every hardware path before falling back to software decoding.
+        for (const HwCandidate& candidate : hwCandidates()) {
+            AVCodecContext* ctx = avcodec_alloc_context3(codec);
+            if (!ctx)
+                continue;
+
+            if (avcodec_parameters_to_context(ctx, params) < 0) {
+                avcodec_free_context(&ctx);
+                continue;
+            }
+            configureCodecContext(ctx, m_highQuality);
+
+            if (!initHwDevice(ctx, candidate) ||
+                avcodec_open2(ctx, codec, nullptr) < 0) {
+                avcodec_free_context(&ctx);
+                clearHw();
+                continue;
+            }
+
+            *codecCtx = ctx;
+            return true;
+        }
+
+        clearHw();
+        qDebug() << "[FFmpegWorker] No hardware decoder available; using software";
+    }
+
     *codecCtx = avcodec_alloc_context3(codec);
     if (!*codecCtx)
         return false;
@@ -149,27 +207,10 @@ bool FFmpegWorker::openCodec(AVCodecContext** codecCtx,
         avcodec_free_context(codecCtx);
         return false;
     }
-
-    if (m_highQuality) {
-        (*codecCtx)->thread_count = 4;
-        (*codecCtx)->flags |= AV_CODEC_FLAG_LOW_DELAY;
-    } else {
-        (*codecCtx)->flags  |= AV_CODEC_FLAG_LOW_DELAY;
-        (*codecCtx)->flags2 |= AV_CODEC_FLAG2_FAST;
-        (*codecCtx)->thread_count = 2;
-    }
-
-    const bool hardwareRequested = tryHw && initHwDevice(*codecCtx);
+    configureCodecContext(*codecCtx, m_highQuality);
 
     if (avcodec_open2(*codecCtx, codec, nullptr) < 0) {
         avcodec_free_context(codecCtx);
-        clearHw();
-
-        // Hardware support can vary by camera, codec profile, and resolution.
-        // Retry this camera once with a normal software decoder.
-        if (hardwareRequested)
-            return openCodec(codecCtx, codec, params, false);
-
         return false;
     }
 
@@ -405,6 +446,11 @@ void FFmpegWorker::decodeLoop()
                 break;
             if (ret < 0)
                 break;
+
+            // A decoder can silently fall back to software when hwaccel setup
+            // fails; report the format actually produced, not the requested one.
+            if (m_usingHw && frame->format != m_hwPixFmt)
+                m_usingHw = false;
 
             // Always push AVFrame (preferred path)
             FrameQueue* outputQueue = m_queue.load();
