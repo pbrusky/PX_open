@@ -37,13 +37,11 @@ Item {
     function clearGridBeforeRemove() {
         try {
             if (gridHost && typeof gridHost.clearAllFromGrid === "function") {
-                console.log("RemoveCameraPopup: clearing entire camera grid before server remove")
                 gridHost.clearAllFromGrid()
                 return
             }
             // Fallback: at least remove the camera being deleted
             if (gridHost && typeof gridHost.removeFromGrid === "function" && cameraId) {
-                console.log("RemoveCameraPopup: fallback removeFromGrid", cameraId)
                 gridHost.removeFromGrid(cameraId)
             }
         } catch (e) {

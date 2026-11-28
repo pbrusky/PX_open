@@ -127,49 +127,6 @@ Item {
                 }
             }
 
-            // Disabled placeholders kept from the old settings page
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
-                opacity: 0.45
-
-                Rectangle {
-                    Layout.preferredWidth: 20
-                    Layout.preferredHeight: 20
-                    radius: 2
-                    color: NxStyle.surface
-                    border.color: NxStyle.borderStrong
-                    border.width: 1
-                }
-                Text {
-                    text: "Enable dark mode (not implemented)"
-                    color: NxStyle.textMuted
-                    font.pixelSize: 13
-                    Layout.fillWidth: true
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
-                opacity: 0.45
-
-                Rectangle {
-                    Layout.preferredWidth: 20
-                    Layout.preferredHeight: 20
-                    radius: 2
-                    color: NxStyle.surface
-                    border.color: NxStyle.borderStrong
-                    border.width: 1
-                }
-                Text {
-                    text: "Show notifications (not implemented)"
-                    color: NxStyle.textMuted
-                    font.pixelSize: 13
-                    Layout.fillWidth: true
-                }
-            }
-
             Item { Layout.fillHeight: true }
 
             RowLayout {

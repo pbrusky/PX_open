@@ -433,7 +433,7 @@ def load_user_config() -> dict:
         try:
             with open(CONFIG_FILE, "w", encoding="utf-8") as f:
                 json.dump(defaults, f, indent=4)
-            print(f"[CONFIG] Created default config → {CONFIG_FILE}")
+            print(f"[CONFIG] Created default config -> {CONFIG_FILE}")
             print(f"[CONFIG] Platform: {platform.system()}")
         except Exception as e:
             print(f"[CONFIG] Could not write default config: {e}")

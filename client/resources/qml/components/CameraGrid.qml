@@ -218,8 +218,6 @@ Item {
         if (idx < 0)
             return
 
-        console.log("CameraGrid: removing tile for deleted camera", target)
-
         if (namesMatch(fullscreenName, target)) {
             fullscreenLoader.visible = false
             fullscreenName = ""
@@ -238,8 +236,6 @@ Item {
     }
 
     function clearAllTiles() {
-        console.log("CameraGrid: clearAllTiles — removing", cameraNames.length, "cameras from grid")
-
         if (fullscreenName !== "") {
             var fsName = fullscreenName
             fullscreenLoader.visible = false
