@@ -562,10 +562,27 @@ Item {
 
         var id = root.cameraId !== "" ? root.cameraId : root.cameraName
 
+        // Only ask for a preview snapshot when we know there is a recording
+        // at this timestamp. Servers with no archive would otherwise return
+        // 404 for every click and spam the console with Image errors.
+        var hasRecording = false
+        if (frigateRef && typeof frigateRef.getRecordingsForCamera === "function") {
+            var recs = frigateRef.getRecordingsForCamera(id) || []
+            var tsSec = tsMs / 1000
+            for (var r = 0; r < recs.length; r++) {
+                var rs = Number(recs[r].start)
+                var re = Number(recs[r].end)
+                if (isFinite(rs) && isFinite(re) && tsSec >= rs && tsSec <= re) {
+                    hasRecording = true
+                    break
+                }
+            }
+        }
+
         var snapServer = (frigateRef && frigateRef.server) ? frigateRef.server : ""
         while (snapServer.length > 0 && snapServer.charAt(snapServer.length - 1) === "/")
             snapServer = snapServer.slice(0, -1)
-        playbackSnapshot.source = snapServer !== ""
+        playbackSnapshot.source = (snapServer !== "" && hasRecording)
                 ? snapServer + "/api/" + id + "/recordings/" + Math.floor(tsMs / 1000)
                   + "/snapshot.jpg?v=" + Date.now()
                 : ""
