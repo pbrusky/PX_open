@@ -112,6 +112,22 @@ QImage CameraVideoItem::convertFrame(const AVFrame* frame)
     if (!m_swsContext)
         return QImage();
 
+    // Honour the frame's colour range and matrix. IP cameras and Frigate VOD
+    // clips often carry full-range BT.709 (yuvj420p); swscale otherwise treats
+    // them as limited range, which lifts blacks and makes the picture look
+    // washed out / ghosty compared with Frigate's web player.
+    const int srcRange = (source->color_range == AVCOL_RANGE_JPEG) ? 1 : 0;
+    int matrix = SWS_CS_DEFAULT;
+    if (source->colorspace == AVCOL_SPC_BT709)
+        matrix = SWS_CS_ITU709;
+    else if (source->colorspace == AVCOL_SPC_BT470BG
+             || source->colorspace == AVCOL_SPC_SMPTE170M)
+        matrix = SWS_CS_ITU601;
+    sws_setColorspaceDetails(m_swsContext,
+                             sws_getCoefficients(matrix), srcRange,
+                             sws_getCoefficients(SWS_CS_DEFAULT), 0,
+                             0, 1 << 16, 1 << 16);
+
     QImage img(source->width, source->height, QImage::Format_RGB32);
     if (img.isNull())
         return QImage();
