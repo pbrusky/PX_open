@@ -125,6 +125,8 @@ Item {
                     id: idInput
                     Layout.fillWidth: true
                     Layout.preferredHeight: 32
+                    KeyNavigation.tab: ipInput
+                    KeyNavigation.backtab: cancelButton
                     placeholderText: "e.g. driveway"
                     placeholderTextColor: NxStyle.textMuted
                     color: NxStyle.text
@@ -154,6 +156,8 @@ Item {
                     id: ipInput
                     Layout.fillWidth: true
                     Layout.preferredHeight: 32
+                    KeyNavigation.tab: mainRtspInput
+                    KeyNavigation.backtab: idInput
                     placeholderText: "e.g. 10.0.0.64"
                     placeholderTextColor: NxStyle.textMuted
                     color: NxStyle.text
@@ -188,6 +192,8 @@ Item {
                     id: mainRtspInput
                     Layout.fillWidth: true
                     Layout.preferredHeight: 32
+                    KeyNavigation.tab: subRtspInput
+                    KeyNavigation.backtab: ipInput
                     placeholderText: "Main RTSP (Channels/101)"
                     placeholderTextColor: NxStyle.textMuted
                     color: NxStyle.text
@@ -217,6 +223,8 @@ Item {
                     id: subRtspInput
                     Layout.fillWidth: true
                     Layout.preferredHeight: 32
+                    KeyNavigation.tab: userInput
+                    KeyNavigation.backtab: mainRtspInput
                     placeholderText: "Sub RTSP (Channels/102) — optional"
                     placeholderTextColor: NxStyle.textMuted
                     color: NxStyle.text
@@ -250,6 +258,8 @@ Item {
                         id: userInput
                         Layout.fillWidth: true
                         Layout.preferredHeight: 32
+                        KeyNavigation.tab: passInput
+                        KeyNavigation.backtab: subRtspInput
                         placeholderText: "Username"
                         placeholderTextColor: NxStyle.textMuted
                         color: NxStyle.text
@@ -284,6 +294,8 @@ Item {
                         id: passInput
                         Layout.fillWidth: true
                         Layout.preferredHeight: 32
+                        KeyNavigation.tab: recCheck
+                        KeyNavigation.backtab: userInput
                         placeholderText: "Password"
                         placeholderTextColor: NxStyle.textMuted
                         color: NxStyle.text
@@ -309,6 +321,8 @@ Item {
 
             CheckBox {
                 id: recCheck
+                KeyNavigation.tab: discoverButton
+                KeyNavigation.backtab: passInput
                 text: "Enable recording"
                 checked: popupRoot.enableRecording
                 onCheckedChanged: popupRoot.enableRecording = checked
@@ -319,16 +333,22 @@ Item {
                 spacing: 10
 
                 Button {
+                    id: discoverButton
                     text: "Discover ONVIF"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 30
+                    KeyNavigation.tab: testMainButton
+                    KeyNavigation.backtab: recCheck
                     onClicked: onvifLoader.active = true
                 }
 
                 Button {
+                    id: testMainButton
                     text: "Test Main"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 30
+                    KeyNavigation.tab: testSubButton
+                    KeyNavigation.backtab: discoverButton
                     onClicked: {
                         var url = mainRtspInput.text.startsWith("rtsp://")
                                    ? mainRtspInput.text
@@ -353,9 +373,12 @@ Item {
                 }
 
                 Button {
+                    id: testSubButton
                     text: "Test Sub"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 30
+                    KeyNavigation.tab: saveButton
+                    KeyNavigation.backtab: testMainButton
                     onClicked: {
                         var url = subRtspInput.text.startsWith("rtsp://")
                                    ? subRtspInput.text
@@ -404,9 +427,12 @@ Item {
                 Item { Layout.fillWidth: true }
 
                 Button {
+                    id: cancelButton
                     text: "Cancel"
                     Layout.preferredWidth: 90
                     Layout.preferredHeight: 30
+                    KeyNavigation.tab: saveButton
+                    KeyNavigation.backtab: testSubButton
                     onClicked: popupRoot.closeRequested()
                 }
 
@@ -415,6 +441,8 @@ Item {
                     text: "Save"
                     Layout.preferredWidth: 90
                     Layout.preferredHeight: 30
+                    KeyNavigation.tab: idInput
+                    KeyNavigation.backtab: cancelButton
 
                     onClicked: {
                         if (popupRoot.cameraId.length === 0) {

@@ -57,9 +57,21 @@ Rectangle {
         }
     }
 
+    function validServerAddress(value) {
+        var addr = ("" + (value || "")).trim()
+        if (addr.length === 0 || /\s/.test(addr))
+            return false
+        return /^[A-Za-z0-9_.:-]+$/.test(addr)
+    }
+
     function connectToServer(address, modulePort, username, password) {
-        if (!modulePort || modulePort === 0)
-            modulePort = 7001
+        var addr = ("" + (address || "")).trim()
+        if (!validServerAddress(addr))
+            return false
+
+        var port = parseInt(modulePort, 10)
+        if (!isFinite(port) || port < 1 || port > 65535)
+            port = 7001
 
         var auth = ""
         if (username && username.length > 0) {
@@ -70,8 +82,8 @@ Rectangle {
         }
 
         var apiPort = 5000
-        var apiUrl = "http://" + auth + address + ":" + apiPort
-        var moduleUrl = "http://" + auth + address + ":" + modulePort
+        var apiUrl = "http://" + auth + addr + ":" + apiPort
+        var moduleUrl = "http://" + auth + addr + ":" + port
 
         if (!frigateRef)
             return
@@ -79,14 +91,15 @@ Rectangle {
         if (typeof frigateRef.stopAllStreams === "function")
             frigateRef.stopAllStreams()
 
-        frigateRef.setServerIp(address)
+        frigateRef.setServerIp(addr)
         frigateRef.setServer(apiUrl)
         frigateRef.setModuleServer(moduleUrl)
 
         frigateRef.loadModuleInformation()
         frigateRef.loadCameras()
 
-        root.serverSelected("Frigate System", address, apiPort, modulePort)
+        root.serverSelected("Frigate System", addr, apiPort, port)
+        return true
     }
 
     Column {
@@ -243,6 +256,15 @@ Rectangle {
                 color: NxStyle.border
             }
 
+            Text {
+                id: manualStatus
+                Layout.fillWidth: true
+                text: ""
+                color: NxStyle.offline
+                font.pixelSize: 12
+                wrapMode: Text.Wrap
+            }
+
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 4
@@ -257,6 +279,8 @@ Rectangle {
                     id: manualIpField
                     Layout.fillWidth: true
                     Layout.preferredHeight: 32
+                    KeyNavigation.tab: manualPortField
+                    KeyNavigation.backtab: manualConnectButton
                     placeholderText: "e.g. 10.0.0.5"
                     placeholderTextColor: NxStyle.textMuted
                     color: NxStyle.text
@@ -287,6 +311,8 @@ Rectangle {
                     id: manualPortField
                     Layout.fillWidth: true
                     Layout.preferredHeight: 32
+                    KeyNavigation.tab: manualUserField
+                    KeyNavigation.backtab: manualIpField
                     placeholderText: "e.g. 7001"
                     placeholderTextColor: NxStyle.textMuted
                     color: NxStyle.text
@@ -318,6 +344,8 @@ Rectangle {
                     id: manualUserField
                     Layout.fillWidth: true
                     Layout.preferredHeight: 32
+                    KeyNavigation.tab: manualPassField
+                    KeyNavigation.backtab: manualPortField
                     placeholderText: "Username"
                     placeholderTextColor: NxStyle.textMuted
                     color: NxStyle.text
@@ -348,6 +376,8 @@ Rectangle {
                     id: manualPassField
                     Layout.fillWidth: true
                     Layout.preferredHeight: 32
+                    KeyNavigation.tab: manualCancelButton
+                    KeyNavigation.backtab: manualUserField
                     placeholderText: "Password"
                     placeholderTextColor: NxStyle.textMuted
                     color: NxStyle.text
@@ -380,30 +410,38 @@ Rectangle {
                 Item { Layout.fillWidth: true }
 
                 Button {
+                    id: manualCancelButton
                     text: "Cancel"
                     Layout.preferredWidth: 90
                     Layout.preferredHeight: 30
+                    KeyNavigation.tab: manualConnectButton
+                    KeyNavigation.backtab: manualPassField
                     onClicked: manualPopup.close()
                 }
 
                 Button {
+                    id: manualConnectButton
                     text: "Connect"
                     Layout.preferredWidth: 90
                     Layout.preferredHeight: 30
+                    KeyNavigation.tab: manualIpField
+                    KeyNavigation.backtab: manualCancelButton
                     onClicked: {
-                        if (!manualIpField.text || manualIpField.text.length === 0)
-                            return
-
-                        if (!manualPortField.text || manualPortField.text.length === 0)
-                            return
-
-                        root.serverAssigned = true
-                        root.connectToServer(
+                        var ok = root.connectToServer(
                             manualIpField.text,
                             parseInt(manualPortField.text) || 7001,
                             manualUserField.text,
                             manualPassField.text
                         )
+                        if (!ok) {
+                            manualStatus.text = "Enter a valid server IP or hostname (no spaces)"
+                            manualStatus.color = NxStyle.offline
+                            return
+                        }
+
+                        root.serverAssigned = true
+                        manualStatus.text = "Connecting..."
+                        manualStatus.color = NxStyle.accentHover
                         manualPopup.close()
                     }
                 }

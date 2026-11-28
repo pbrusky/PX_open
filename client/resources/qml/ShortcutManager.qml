@@ -10,6 +10,11 @@ QtObject {
     property var eventsPanel
     property var popupManager
 
+    // While typing in a field (or while a dialog is open) let Tab perform
+    // normal focus navigation instead of the global panel-toggle shortcut.
+    readonly property bool tabBlocked: (mainWindow && isTextEntry(mainWindow.activeFocusItem))
+                                       || (popupManager && popupManager.currentPopup !== null)
+
     function serverView() {
         if (!contentLoader || !contentLoader.item)
             return null

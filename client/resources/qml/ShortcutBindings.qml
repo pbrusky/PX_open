@@ -28,9 +28,9 @@ Item {
     Shortcut { sequence: "F11"; onActivated: shortcuts.handleKey(Qt.Key_F11, Qt.NoModifier) }
     Shortcut { sequence: "L"; onActivated: shortcuts.handleKey(Qt.Key_L, Qt.NoModifier) }
     Shortcut { sequence: "Esc"; onActivated: shortcuts.handleKey(Qt.Key_Escape, Qt.NoModifier) }
-    Shortcut { sequence: "Tab"; onActivated: shortcuts.handleKey(Qt.Key_Tab, Qt.NoModifier) }
-    Shortcut { sequence: "Shift+Tab"; onActivated: shortcuts.handleKey(Qt.Key_Tab, Qt.ShiftModifier) }
-    Shortcut { sequence: "Ctrl+Tab"; onActivated: shortcuts.handleKey(Qt.Key_Tab, Qt.ControlModifier) }
+    Shortcut { sequence: "Tab"; enabled: !shortcuts.tabBlocked; onActivated: shortcuts.handleKey(Qt.Key_Tab, Qt.NoModifier) }
+    Shortcut { sequence: "Shift+Tab"; enabled: !shortcuts.tabBlocked; onActivated: shortcuts.handleKey(Qt.Key_Tab, Qt.ShiftModifier) }
+    Shortcut { sequence: "Ctrl+Tab"; enabled: !shortcuts.tabBlocked; onActivated: shortcuts.handleKey(Qt.Key_Tab, Qt.ControlModifier) }
     Shortcut { sequence: "E"; onActivated: shortcuts.handleKey(Qt.Key_E, Qt.NoModifier) }
     Shortcut { sequence: "T"; onActivated: shortcuts.handleKey(Qt.Key_T, Qt.NoModifier) }
     Shortcut { sequence: "G"; onActivated: shortcuts.handleKey(Qt.Key_G, Qt.NoModifier) }
