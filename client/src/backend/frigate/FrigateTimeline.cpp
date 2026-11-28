@@ -415,6 +415,13 @@ void FrigateTimeline::loadRecordingsRange(const QString& cameraId, qint64 afterS
         }
     }
 
+    // Only one in-flight request per range key. Several UI paths ask for the
+    // same live window at once; the server processes them slowly, so extra
+    // requests only delay the one that actually updates the timeline.
+    if (m_recordingsRequestActive.value(cacheKey, false))
+        return;
+    m_recordingsRequestActive.insert(cacheKey, true);
+
     // Serialise per range, not per camera: a live refresh must not discard a
     // calendar-day response (or vice versa).
     const quint64 requestId = ++m_recordingsRequestSerial[cacheKey];
@@ -434,19 +441,20 @@ void FrigateTimeline::loadRecordingsRange(const QString& cameraId, qint64 afterS
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QNetworkReply::NetworkError networkError = reply->error();
         reply->deleteLater();
+        m_recordingsRequestActive.remove(cacheKey);
 
         // Ignore a stale response from a previously selected day/range, but
         // still report completion so the UI doesn't stay stuck on
         // "Timeline loading" while a newer request is in flight.
         if (m_recordingsRequestSerial.value(cacheKey) != requestId) {
-            emit recordingsRefreshFinished(cameraId);
+                emit recordingsRefreshFinished(cameraId);
             return;
         }
 
         // A failed/cancelled request has no authoritative day data. Do not
         // overwrite the cached timeline or emit an empty replacement for it.
         if (networkError != QNetworkReply::NoError || status < 200 || status >= 400) {
-            emit recordingsRefreshFinished(cameraId);
+                emit recordingsRefreshFinished(cameraId);
             return;
         }
 

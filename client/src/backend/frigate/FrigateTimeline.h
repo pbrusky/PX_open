@@ -52,6 +52,7 @@ private:
 
     QHash<QString, QVariantList> m_recordingsByCamera;
     QHash<QString, quint64> m_recordingsRequestSerial;
+    QHash<QString, bool> m_recordingsRequestActive;
     QHash<QString, QVariantList> m_eventsByCamera;
     QHash<QString, QVariantList> m_motionByCamera;
     QHash<QString, QStringList>  m_recordingDaysByCamera;
