@@ -1,5 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
+import QtQuick.Layouts 1.15
+import PxOpen 1.0
 
 Rectangle {
     id: root
@@ -185,95 +187,226 @@ Rectangle {
         modal: true
         focus: true
         width: 520
-        height: 520
+        height: 450
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        background: Rectangle {
-            color: "#111"
-            radius: 8
-            border.color: "#444"
-            border.width: 1
-        }
-
         anchors.centerIn: parent
 
-        Column {
-            spacing: 14
-            padding: 24
-            width: parent.width
-            height: parent.height
+        background: Rectangle {
+            color: NxStyle.surfaceAlt
+            border.color: NxStyle.borderStrong
+            border.width: 1
+            radius: 6
+        }
 
-            Text {
-                text: "Manual Add Server"
-                color: "white"
-                font.pixelSize: 24
-                font.bold: true
-            }
+        onOpened: manualIpField.forceActiveFocus()
 
-            TextField {
-                id: manualIpField
-                placeholderText: "Server IP (e.g. 10.0.0.5)"
-                width: parent.width
-                text: root.manualServerIp
-                onTextChanged: root.manualServerIp = text
-            }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 24
+            spacing: 12
 
-            TextField {
-                id: manualPortField
-                placeholderText: "Module Port (e.g. 7001)"
-                width: parent.width
-                inputMethodHints: Qt.ImhDigitsOnly
-                text: root.manualModulePort > 0 ? root.manualModulePort.toString() : ""
-                onTextChanged: root.manualModulePort = parseInt(text) || 0
-            }
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 24
 
-            TextField {
-                id: manualUserField
-                placeholderText: "Username (optional)"
-                width: parent.width
-                text: root.manualUsername
-                onTextChanged: root.manualUsername = text
-            }
+                Text {
+                    anchors.centerIn: parent
+                    text: "Manual Add Server"
+                    color: NxStyle.text
+                    font.pixelSize: 20
+                    font.bold: true
+                }
 
-            TextField {
-                id: manualPassField
-                placeholderText: "Password (optional)"
-                width: parent.width
-                echoMode: TextInput.Password
-                text: root.manualPassword
-                onTextChanged: root.manualPassword = text
-            }
+                Image {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 14
+                    height: 14
+                    fillMode: Image.PreserveAspectFit
+                    source: "qrc:/app/assets/icons/nx/close.svg"
+                    opacity: manualCloseArea.containsMouse ? 1.0 : 0.55
 
-            Rectangle {
-                width: parent.width
-                height: 1
-                color: "#444"
-            }
-
-            Button {
-                text: "Connect"
-                width: parent.width
-                onClicked: {
-                    if (!manualIpField.text || manualIpField.text.length === 0)
-                        return
-
-                    if (!manualPortField.text || manualPortField.text.length === 0)
-                        return
-
-                    root.serverAssigned = true
-                    root.connectToServer(
-                        manualIpField.text,
-                        parseInt(manualPortField.text) || 7001,
-                        manualUserField.text,
-                        manualPassField.text
-                    )
-                    manualPopup.close()
+                    MouseArea {
+                        id: manualCloseArea
+                        anchors.fill: parent
+                        anchors.margins: -6
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: manualPopup.close()
+                    }
                 }
             }
 
-            Button {
-                text: "Cancel"
-                width: parent.width
-                onClicked: manualPopup.close()
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: NxStyle.border
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+
+                Text {
+                    text: "Server IP"
+                    color: NxStyle.textMuted
+                    font.pixelSize: 11
+                    font.bold: true
+                }
+                TextField {
+                    id: manualIpField
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 32
+                    placeholderText: "e.g. 10.0.0.5"
+                    placeholderTextColor: NxStyle.textMuted
+                    color: NxStyle.text
+                    selectedTextColor: NxStyle.text
+                    selectionColor: NxStyle.accent
+                    text: root.manualServerIp
+                    onTextChanged: root.manualServerIp = text
+                    background: Rectangle {
+                        color: NxStyle.background
+                        border.color: NxStyle.border
+                        border.width: 1
+                        radius: 2
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+
+                Text {
+                    text: "Module Port"
+                    color: NxStyle.textMuted
+                    font.pixelSize: 11
+                    font.bold: true
+                }
+                TextField {
+                    id: manualPortField
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 32
+                    placeholderText: "e.g. 7001"
+                    placeholderTextColor: NxStyle.textMuted
+                    color: NxStyle.text
+                    selectedTextColor: NxStyle.text
+                    selectionColor: NxStyle.accent
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    text: root.manualModulePort > 0 ? root.manualModulePort.toString() : ""
+                    onTextChanged: root.manualModulePort = parseInt(text) || 0
+                    background: Rectangle {
+                        color: NxStyle.background
+                        border.color: NxStyle.border
+                        border.width: 1
+                        radius: 2
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+
+                Text {
+                    text: "Username (optional)"
+                    color: NxStyle.textMuted
+                    font.pixelSize: 11
+                    font.bold: true
+                }
+                TextField {
+                    id: manualUserField
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 32
+                    placeholderText: "Username"
+                    placeholderTextColor: NxStyle.textMuted
+                    color: NxStyle.text
+                    selectedTextColor: NxStyle.text
+                    selectionColor: NxStyle.accent
+                    text: root.manualUsername
+                    onTextChanged: root.manualUsername = text
+                    background: Rectangle {
+                        color: NxStyle.background
+                        border.color: NxStyle.border
+                        border.width: 1
+                        radius: 2
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+
+                Text {
+                    text: "Password (optional)"
+                    color: NxStyle.textMuted
+                    font.pixelSize: 11
+                    font.bold: true
+                }
+                TextField {
+                    id: manualPassField
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 32
+                    placeholderText: "Password"
+                    placeholderTextColor: NxStyle.textMuted
+                    color: NxStyle.text
+                    selectedTextColor: NxStyle.text
+                    selectionColor: NxStyle.accent
+                    echoMode: TextInput.Password
+                    text: root.manualPassword
+                    onTextChanged: root.manualPassword = text
+                    background: Rectangle {
+                        color: NxStyle.background
+                        border.color: NxStyle.border
+                        border.width: 1
+                        radius: 2
+                    }
+                }
+            }
+
+            Item { Layout.fillHeight: true }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: NxStyle.border
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Item { Layout.fillWidth: true }
+
+                Button {
+                    text: "Cancel"
+                    Layout.preferredWidth: 90
+                    Layout.preferredHeight: 30
+                    onClicked: manualPopup.close()
+                }
+
+                Button {
+                    text: "Connect"
+                    Layout.preferredWidth: 90
+                    Layout.preferredHeight: 30
+                    onClicked: {
+                        if (!manualIpField.text || manualIpField.text.length === 0)
+                            return
+
+                        if (!manualPortField.text || manualPortField.text.length === 0)
+                            return
+
+                        root.serverAssigned = true
+                        root.connectToServer(
+                            manualIpField.text,
+                            parseInt(manualPortField.text) || 7001,
+                            manualUserField.text,
+                            manualPassField.text
+                        )
+                        manualPopup.close()
+                    }
+                }
             }
         }
     }
