@@ -418,6 +418,9 @@ def build_defaults() -> dict:
         "frigate_media_path": media_path,
         "frigate_cache_path": cache_path,
         "frigate_config_path": config_path,
+        # How the container sees /config: "bind" (Windows folder) or
+        # "volume" (named Docker volume). "auto" detects via docker inspect.
+        "frigate_config_mode": "auto",
         "go2rtc_config_path": go2rtc_path,
     }
 
@@ -425,6 +428,22 @@ def build_defaults() -> dict:
 # ---------------------------------------------------------
 # LOAD / CREATE USER CONFIG
 # ---------------------------------------------------------
+
+def set_user_config_value(key: str, value) -> bool:
+    """Persist a single setting into config.json without touching other keys."""
+    try:
+        data = {}
+        if CONFIG_FILE.exists():
+            loaded = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                data = loaded
+        data[key] = value
+        CONFIG_FILE.write_text(json.dumps(data, indent=4), encoding="utf-8")
+        return True
+    except Exception as e:
+        print(f"[CONFIG] Could not save {key} to config.json: {e}")
+        return False
+
 
 def load_user_config() -> dict:
     defaults = build_defaults()
@@ -471,6 +490,11 @@ def load_user_config() -> dict:
                                          or os.getenv("FRIGATE_VERSION")
                                          or "0.18.3")
             print(f"[CONFIG] Upgraded frigate_version to {merged['frigate_version']}")
+            fixed = True
+
+        if not merged.get("frigate_config_mode"):
+            merged["frigate_config_mode"] = "auto"
+            print("[CONFIG] Added frigate_config_mode = auto to config.json")
             fixed = True
 
         if fixed:

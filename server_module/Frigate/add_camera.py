@@ -19,6 +19,7 @@ from config import (
     FRIGATE_SERVICE_NAME,
     GO2RTC_CONTAINER_NAME,
 )
+from config_sync import sync_config
 
 try:
     from config import FRIGATE_API_BASE
@@ -66,6 +67,11 @@ def save_yaml(path, data):
                 data, f, default_flow_style=False, sort_keys=False, allow_unicode=True
             )
         print(f"[add_camera] wrote {path}")
+        if os.path.abspath(str(path)) == os.path.abspath(str(FRIGATE_CONFIG_PATH)):
+            ok, err = sync_config()
+            if not ok:
+                print("[add_camera] config sync failed:", err)
+                return False
         return True
     except Exception as e:
         print("[add_camera] save_yaml ERROR:", e)

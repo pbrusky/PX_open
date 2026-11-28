@@ -18,6 +18,7 @@ from config import (
     FRIGATE_CONTAINER_NAME,
     GO2RTC_CONTAINER_NAME,
 )
+from config_sync import live_config_text, sync_config
 
 try:
     import yaml
@@ -108,6 +109,10 @@ def _restart_async(names: list) -> None:
 def get_frigate_config() -> dict:
     path = Path(FRIGATE_CONFIG_PATH)
     ok, content, err = _read_text(path)
+    # In volume mode the container's copy is authoritative.
+    live = live_config_text()
+    if live is not None:
+        ok, content, err = True, live, ""
     return {
         "ok": ok,
         "event": "getFrigateConfig",
@@ -173,6 +178,15 @@ def save_frigate_config(content, restart: bool = True) -> dict:
             "event": "saveFrigateConfig",
             "path": str(path),
             "message": f"Write failed: {werr}",
+        }
+
+    synced, serr = sync_config()
+    if not synced:
+        return {
+            "ok": False,
+            "event": "saveFrigateConfig",
+            "path": str(path),
+            "message": f"Saved locally but could not sync to container: {serr}",
         }
 
     if restart:

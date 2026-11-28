@@ -26,6 +26,8 @@ try:
 except Exception:
     _shared_frigate_version = None
 
+from config_sync import sync_config
+
 # ---------------------------------------------------------
 # UTILITIES
 # ---------------------------------------------------------
@@ -54,6 +56,11 @@ def save_yaml(path, data):
     try:
         with open(path, "w", encoding="utf-8") as f:
             yaml.safe_dump(data, f, default_flow_style=False, sort_keys=False)
+        if os.path.abspath(str(path)) == os.path.abspath(str(FRIGATE_CONFIG_PATH)):
+            ok, err = sync_config()
+            if not ok:
+                print("[camera_manager] config sync failed:", err)
+                return False
         return True
     except Exception as e:
         print("[camera_manager] save_yaml ERROR:", e)

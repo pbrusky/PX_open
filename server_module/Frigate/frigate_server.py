@@ -23,6 +23,16 @@ from edit_camera import edit_camera
 from remove_camera import remove_camera
 from config_file import get_frigate_config, save_frigate_config, get_go2rtc_config, save_go2rtc_config
 
+# Detect how Frigate sees /config at startup and persist it in config.json.
+# Fresh installs (config.json deleted) get the correct mode automatically.
+try:
+    from config_sync import detect_mode
+    _config_mode = detect_mode()
+    if _config_mode in ("bind", "volume"):
+        print(f"[config_sync] /config mode: {_config_mode} (saved to config.json)")
+except Exception as e:
+    print(f"[config_sync] startup detection skipped: {e}")
+
 HOST = "0.0.0.0"
 DISCOVERY_PORT = 3666
 
