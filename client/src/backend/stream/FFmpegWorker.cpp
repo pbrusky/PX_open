@@ -79,18 +79,22 @@ void FFmpegWorker::clearHw()
 QVector<FFmpegWorker::HwCandidate> FFmpegWorker::hwCandidates()
 {
 #ifdef Q_OS_WIN
-    // D3D12VA accepts streams that D3D11VA rejects on current Intel drivers,
-    // so try it first, then fall through the remaining hardware paths.
+    // Microsoft APIs first: they are implemented by Intel, AMD and NVIDIA
+    // drivers alike. Vendor-specific paths follow, then Vulkan as a last HW
+    // resort. Every candidate that fails is skipped; software is last overall.
     return {
         { AV_HWDEVICE_TYPE_D3D12VA, AV_PIX_FMT_D3D12,     "D3D12VA" },
         { AV_HWDEVICE_TYPE_D3D11VA, AV_PIX_FMT_D3D11,     "D3D11VA" },
         { AV_HWDEVICE_TYPE_DXVA2,   AV_PIX_FMT_DXVA2_VLD, "DXVA2" },
+        { AV_HWDEVICE_TYPE_CUDA,    AV_PIX_FMT_CUDA,      "CUDA/NVDEC" },
         { AV_HWDEVICE_TYPE_QSV,     AV_PIX_FMT_QSV,       "QSV" },
+        { AV_HWDEVICE_TYPE_VULKAN,  AV_PIX_FMT_VULKAN,    "Vulkan" },
     };
 #else
     return {
-        { AV_HWDEVICE_TYPE_VAAPI, AV_PIX_FMT_VAAPI, "VAAPI" },
-        { AV_HWDEVICE_TYPE_CUDA,  AV_PIX_FMT_CUDA,  "CUDA" },
+        { AV_HWDEVICE_TYPE_VAAPI,  AV_PIX_FMT_VAAPI,  "VAAPI" },
+        { AV_HWDEVICE_TYPE_CUDA,   AV_PIX_FMT_CUDA,   "CUDA/NVDEC" },
+        { AV_HWDEVICE_TYPE_VULKAN, AV_PIX_FMT_VULKAN, "Vulkan" },
     };
 #endif
 }
@@ -162,7 +166,6 @@ bool FFmpegWorker::initHwDevice(AVCodecContext* ctx, const HwCandidate& candidat
 
     m_hwPixFmt = candidate.pixFmt;
     m_usingHw = true;
-    qDebug() << "[FFmpegWorker] Hardware decode device:" << candidate.name;
     return true;
 }
 
@@ -196,7 +199,6 @@ bool FFmpegWorker::openCodec(AVCodecContext** codecCtx,
         }
 
         clearHw();
-        qDebug() << "[FFmpegWorker] No hardware decoder available; using software";
     }
 
     *codecCtx = avcodec_alloc_context3(codec);
