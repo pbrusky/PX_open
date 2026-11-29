@@ -3,14 +3,9 @@
 #include "LogService.h"
 
 #include <QDateTime>
-#include <QDebug>
 #include <QFileInfo>
 #include <QThread>
 #include <QUrl>
-
-#ifdef Q_OS_WIN
-#include <libavutil/hwcontext_d3d11va.h>
-#endif
 
 extern "C" {
 #include <libavutil/error.h>
