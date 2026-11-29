@@ -44,6 +44,7 @@ private:
     QImage m_lastImage;
     qint64 m_lastPaintMs = 0;
     bool m_hasFrame = false;
+    bool m_hwTransferFailedLogged = false;
     std::atomic<quint64> m_queueGeneration{0};
 
     // Reused conversion context

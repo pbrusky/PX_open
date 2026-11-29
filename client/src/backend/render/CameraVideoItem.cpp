@@ -1,5 +1,6 @@
 #include "CameraVideoItem.h"
 #include "FrameQueue.h"
+#include "LogService.h"
 
 #include <QSGSimpleTextureNode>
 #include <QQuickWindow>
@@ -35,6 +36,7 @@ void CameraVideoItem::setQueue(QObject* q)
 
     // Invalidate callbacks queued by a previously connected FrameQueue.
     m_queueGeneration.fetch_add(1);
+    m_hwTransferFailedLogged = false;
     m_queue = q ? qobject_cast<FrameQueue*>(q) : nullptr;
 
     // Keep last image to avoid flashing
@@ -77,8 +79,17 @@ QImage CameraVideoItem::convertFrame(const AVFrame* frame)
         if (!softwareFrame)
             return QImage();
 
-        if (av_hwframe_transfer_data(softwareFrame.get(), frame, 0) < 0)
+        if (av_hwframe_transfer_data(softwareFrame.get(), frame, 0) < 0) {
+            if (!m_hwTransferFailedLogged) {
+                m_hwTransferFailedLogged = true;
+                LogService::instance()->write(
+                    QStringLiteral("DECODE"),
+                    QStringLiteral("Hardware frame transfer failed (format %1); "
+                                   "camera may be black")
+                        .arg(QString::number(frame->format)));
+            }
             return QImage();
+        }
 
         // Keep colorspace and other properties from the original frame.
         av_frame_copy_props(softwareFrame.get(), frame);

@@ -227,6 +227,14 @@ bool FFmpegWorker::openCodec(AVCodecContext** codecCtx,
                              AVCodecParameters* params,
                              bool tryHw)
 {
+    const QByteArray hwOverride = qgetenv("PX_HWDEC").toLower();
+    if (!hwOverride.isEmpty() &&
+        (hwOverride == "sw" || hwOverride == "software" ||
+         hwOverride == "off" || hwOverride == "none" || hwOverride == "0")) {
+        tryHw = false;
+        logDecode(QStringLiteral("Hardware decode disabled by PX_HWDEC"));
+    }
+
     if (tryHw) {
         const QString streamInfo = QStringLiteral("%1 %2x%3")
                                        .arg(QString::fromUtf8(codec->name ? codec->name : "?"),
