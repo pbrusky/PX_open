@@ -12,6 +12,7 @@ desktop.ini
 
 # Build directories and artifacts
 build/
+build-*/
 bin/
 obj/
 out/
