@@ -2,6 +2,7 @@
 #include "FrameQueue.h"
 #include "FFmpegWorker.h"
 
+#include <QDebug>
 #include <QPointer>
 #include <QVariant>
 #include <QSet>
@@ -555,8 +556,13 @@ void FrigateStreamManager::stopAllStreamsAndWait(int timeoutMs)
         const int left = timeoutMs - int(QDateTime::currentMSecsSinceEpoch() - startMs);
         const unsigned long waitMs = left > 0 ? unsigned(left) : 1u;
         if (!t->wait(waitMs)) {
-            t->terminate();
-            t->wait(300);
+            qWarning() << "[FrigateStreamManager] Decode thread still running after"
+                       << waitMs << "ms; allowing 1000ms more to exit";
+            if (!t->wait(1000)) {
+                qWarning() << "[FrigateStreamManager] Terminating stuck decode thread";
+                t->terminate();
+                t->wait(300);
+            }
         }
     }
 

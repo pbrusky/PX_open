@@ -91,6 +91,32 @@ def compute_broadcast(ip: str, mask: str):
 
 
 # ---------------------------------------------------------
+# PX OPEN VERSION (shared with the desktop client)
+# ---------------------------------------------------------
+
+def _read_px_open_version() -> str:
+    here = Path(__file__).resolve()
+    candidates = []
+    for parent in (here.parent, *here.parents):
+        candidates.append(parent / "version.txt")
+        candidates.append(parent / "client" / "version.txt")
+
+    for path in candidates:
+        try:
+            text = path.read_text(encoding="utf-8").strip()
+            if text:
+                return text.splitlines()[0].strip()
+        except Exception:
+            pass
+
+    # Deployed copies (e.g. C:\frigate) may not have version.txt beside them.
+    return os.environ.get("PX_OPEN_VERSION", "1.0.9")
+
+
+PX_OPEN_VERSION = _read_px_open_version()
+
+
+# ---------------------------------------------------------
 # FRIGATE VERSION (live from API)
 # ---------------------------------------------------------
 

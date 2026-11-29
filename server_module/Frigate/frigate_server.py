@@ -14,6 +14,7 @@ from config import (
     GO2RTC_CONFIG_PATH,
     CONFIG_FILE,
     FRIGATE_VERSION,
+    PX_OPEN_VERSION,
 )
 
 from https_server import start_https_server
@@ -302,7 +303,7 @@ class VMSHandler(http.server.BaseHTTPRequestHandler):
                     "id": MODULE_ID,
                     "systemId": SYSTEM_ID,
                     "name": SYSTEM_NAME,
-                    "version": "1.0.8",
+                    "version": PX_OPEN_VERSION,
                     "frigateVersion": FRIGATE_VERSION,
                     "status": "online",
                     "httpPort": HTTP_PORT,
