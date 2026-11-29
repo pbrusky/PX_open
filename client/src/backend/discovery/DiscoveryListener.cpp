@@ -85,9 +85,14 @@ void DiscoveryListener::processPendingDatagrams()
         if (senderIp.startsWith(QLatin1String("::ffff:")))
             senderIp = senderIp.mid(7);
 
-        LogService::instance()->write(QStringLiteral("DISCOVERY"),
-                                      QStringLiteral("Server found: %1 at %2:%3 (%4)")
-                                          .arg(name, senderIp, QString::number(port), type));
+        const QString signature = QStringLiteral("%1|%2|%3|%4|%5")
+                                      .arg(name, senderIp, QString::number(port), type, systemId);
+        if (!m_loggedServers.contains(signature)) {
+            m_loggedServers.insert(signature);
+            LogService::instance()->write(QStringLiteral("DISCOVERY"),
+                                          QStringLiteral("Server found: %1 at %2:%3 (%4)")
+                                              .arg(name, senderIp, QString::number(port), type));
+        }
 
         emit serverFound(name,
                          senderIp,

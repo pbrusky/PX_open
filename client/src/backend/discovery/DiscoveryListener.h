@@ -2,6 +2,7 @@
 #define DISCOVERYLISTENER_H
 
 #include <QObject>
+#include <QSet>
 #include <QString>
 
 class QUdpSocket;
@@ -32,6 +33,7 @@ private slots:
 
 private:
     QUdpSocket* m_socket = nullptr;
+    QSet<QString> m_loggedServers;
 };
 
 #endif // DISCOVERYLISTENER_H
