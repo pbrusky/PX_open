@@ -1,6 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import PxOpen 1.0
+import "qrc:/app/resources/qml/js/CameraUtils.js" as CameraUtils
 
 Item {
     id: overlay
@@ -242,7 +243,7 @@ Item {
                 if (bitrateKbps > 0)
                     parts.push(bitrateKbps + " kbps")
                 if (codec !== "")
-                    parts.push(codec.toUpperCase())
+                    parts.push(CameraUtils.codecDisplayName(codec))
                 return parts.join("  ·  ")
             }
         }

@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import "qrc:/app/resources/qml/js/CameraUtils.js" as CameraUtils
 
 Item {
     id: root
@@ -31,7 +32,7 @@ Item {
                     ? (root.frigateRef.cameraCodec(name, true) || "") : ""
         var device = (typeof root.frigateRef.cameraHwDevice === "function")
                      ? (root.frigateRef.cameraHwDevice(name, true) || "") : ""
-        root.codecText = codec.replace(/ \((HW|SW)\)/, "").toUpperCase()
+        root.codecText = CameraUtils.codecDisplayName(codec)
         if (codec === "")
             root.decodeText = "—"
         else if ((typeof root.frigateRef.cameraUsingHw === "function")

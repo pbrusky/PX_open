@@ -1,6 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import PxOpen 1.0
+import "qrc:/app/resources/qml/js/CameraUtils.js" as CameraUtils
 
 Item {
     id: tile
@@ -37,7 +38,7 @@ Item {
     function codecLabel() {
         if (codec === "")
             return "—"
-        return codec.replace(/ \((HW|SW)\)/, "").toUpperCase()
+        return CameraUtils.codecDisplayName(codec)
     }
 
     function decodeLabel() {
