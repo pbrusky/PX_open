@@ -149,7 +149,7 @@ Item {
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.preferredHeight: 1
+            Layout.preferredHeight: 4
 
             CameraTree {
                 id: cameraTree
@@ -192,6 +192,7 @@ Item {
         // Layouts header
         Text {
             Layout.fillWidth: true
+            Layout.topMargin: 16
             text: "Layouts"
             color: palette.textMuted
             font.pixelSize: 14
@@ -202,7 +203,7 @@ Item {
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.preferredHeight: 0.65   // slightly less stretch than cameras
+            Layout.preferredHeight: 1      // ~20% of the space; cameras get ~80%
 
             ListView {
                 id: layoutListView

@@ -44,7 +44,6 @@ Item {
     property var groups: ({})
     property var groupOrder: []
     property var expanded: ({})
-    property string searchText: ""
     property var treeModel: []
 
     property bool dragging: false
@@ -368,7 +367,7 @@ Item {
             title: title,
             count: count || 0,
             expanded: expanded[keyName] !== false,
-            fixed: keyName === "search"
+            fixed: false
         }
     }
 
@@ -386,22 +385,6 @@ Item {
     function rebuild() {
         var rows = []
         var cams = allCameras()
-        var q = norm(searchText)
-
-        if (q.length > 0) {
-            var matches = []
-            for (var m = 0; m < cams.length; m++) {
-                if (norm(cams[m].name).indexOf(q) >= 0 || norm(cams[m].id).indexOf(q) >= 0)
-                    matches.push(cams[m])
-            }
-            rows.push(headerRow("search", "Search results", matches.length))
-            for (var s = 0; s < matches.length; s++)
-                rows.push(cameraRow(matches[s], "search", ""))
-            if (matches.length === 0)
-                rows.push({ kind: "empty", text: "No matching cameras" })
-            treeModel = rows
-            return
-        }
 
         // Favorites first — always visible when populated (NX style).
         if (favoriteIds.length > 0) {
@@ -485,68 +468,6 @@ Item {
         anchors.fill: parent
         spacing: 6
 
-        // Search field
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 30
-            radius: 4
-            color: nx.surface
-            border.color: nx.border
-            border.width: 1
-
-            Image {
-                id: searchIcon
-                anchors.left: parent.left
-                anchors.leftMargin: 8
-                anchors.verticalCenter: parent.verticalCenter
-                width: 14
-                height: 14
-                source: "qrc:/app/assets/icons/nx/search.svg"
-                fillMode: Image.PreserveAspectFit
-                opacity: 0.7
-            }
-
-            TextField {
-                id: searchField
-                anchors.left: searchIcon.right
-                anchors.leftMargin: 6
-                anchors.right: clearSearch.left
-                anchors.rightMargin: 4
-                anchors.verticalCenter: parent.verticalCenter
-                height: parent.height - 4
-                placeholderText: "Search cameras..."
-                placeholderTextColor: nx.textMuted
-                color: nx.text
-                font.pixelSize: 12
-                background: Rectangle { color: "transparent" }
-                onTextChanged: searchText = text
-            }
-
-            Image {
-                id: clearSearch
-                anchors.right: parent.right
-                anchors.rightMargin: 9
-                anchors.verticalCenter: parent.verticalCenter
-                width: 12
-                height: 12
-                fillMode: Image.PreserveAspectFit
-                source: "qrc:/app/assets/icons/nx/close.svg"
-                opacity: searchText.length > 0 ? (clearArea.containsMouse ? 0.95 : 0.55) : 0.0
-                MouseArea {
-                    id: clearArea
-                    anchors.fill: parent
-                    anchors.margins: -6
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        searchField.text = ""
-                        searchText = ""
-                        searchField.forceActiveFocus()
-                    }
-                }
-            }
-        }
-
         // Tree header with "new group" action
         Item {
             Layout.fillWidth: true
@@ -556,7 +477,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Cameras"
                 color: nx.textMuted
-                font.pixelSize: 16
+                font.pixelSize: 14
                 font.bold: true
             }
             Text {
@@ -564,7 +485,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "+ group"
                 color: newGroupArea.containsMouse ? nx.accentHover : nx.textMuted
-                font.pixelSize: 16
+                font.pixelSize: 14
                 MouseArea {
                     id: newGroupArea
                     anchors.fill: parent
@@ -634,7 +555,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData.title || ""
                         color: nx.text
-                        font.pixelSize: 16
+                        font.pixelSize: 14
                         font.bold: modelData.key === "favorites"
                         elide: Text.ElideRight
                         width: parent.width - countText.width - 44
@@ -717,7 +638,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData.name || ""
                         color: nx.text
-                        font.pixelSize: 15
+                        font.pixelSize: 14
                         elide: Text.ElideRight
                     }
 
