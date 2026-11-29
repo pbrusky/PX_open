@@ -26,6 +26,20 @@ Item {
     signal cameraDropped(real x, real y, string cameraName)
     signal cameraStatusRequested()
 
+    component LargeMenuItem: MenuItem {
+        implicitWidth: 240
+        implicitHeight: 50
+        contentItem: Text {
+            text: parent.text
+            color: parent.hovered ? "#FFFFFF" : "#E0E0E0"
+            font.pixelSize: 17
+            verticalAlignment: Text.AlignVCenter
+        }
+        background: Rectangle {
+            color: parent.hovered ? NxStyle.accent : "transparent"
+        }
+    }
+
     property var cameraList: []
     property string selectedCameraId: ""
     property string serverName: ""
@@ -54,25 +68,27 @@ Item {
 
             Menu {
                 id: serverNameContextMenu
-                x: serverNameContainer.x
-                y: serverNameContainer.height
-                MenuItem {
+                x: caretButton.x + caretButton.width - width
+                y: caretButton.y + caretButton.height
+                topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
+
+                LargeMenuItem {
                     text: "Camera Status"
                     onTriggered: sidebar.cameraStatusRequested()
                 }
-                MenuItem {
+                LargeMenuItem {
                     text: "Add Camera"
                     onTriggered: sidebar.navigate("addCamera")
                 }
-                MenuItem {
+                LargeMenuItem {
                     text: "Edit Frigate Config"
                     onTriggered: sidebar.navigate("editFrigateConfig")
                 }
-                MenuItem {
+                LargeMenuItem {
                     text: "Edit go2rtc Config"
                     onTriggered: sidebar.navigate("editGo2rtcConfig")
                 }
-                MenuItem {
+                LargeMenuItem {
                     text: "Disconnect"
                     onTriggered: sidebar.navigate("disconnect")
                 }
@@ -83,11 +99,41 @@ Item {
                 anchors.fill: parent
                 color: "transparent"
                 Text {
+                    anchors.left: parent.left
+                    anchors.right: caretButton.left
+                    anchors.rightMargin: 6
                     anchors.verticalCenter: parent.verticalCenter
                     text: serverName !== "" ? serverName : "No server"
                     color: palette.text
                     font.pixelSize: 16
+                    elide: Text.ElideRight
                 }
+
+                Item {
+                    id: caretButton
+                    width: 22
+                    height: 22
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Image {
+                        anchors.centerIn: parent
+                        width: 12
+                        height: 12
+                        source: "qrc:/app/assets/icons/nx/arrow-down.svg"
+                        fillMode: Image.PreserveAspectFit
+                        opacity: caretArea.containsMouse ? 1.0 : 0.7
+                    }
+
+                    MouseArea {
+                        id: caretArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: serverNameContextMenu.open()
+                    }
+                }
+
                 MouseArea {
                     anchors.fill: parent
                     acceptedButtons: Qt.RightButton

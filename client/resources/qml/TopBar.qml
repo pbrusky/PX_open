@@ -26,6 +26,20 @@ Item {
     signal aboutRequested()
     signal settingsRequested()
 
+    component LargeMenuItem: MenuItem {
+        implicitWidth: 280
+        implicitHeight: 52
+        contentItem: Text {
+            text: parent.text
+            color: parent.hovered ? "#FFFFFF" : "#E0E0E0"
+            font.pixelSize: 17
+            verticalAlignment: Text.AlignVCenter
+        }
+        background: Rectangle {
+            color: parent.hovered ? NxStyle.accent : "transparent"
+        }
+    }
+
     //
     // Right‑click menu on server name
     //
@@ -33,13 +47,14 @@ Item {
         id: serverNameContextMenu
         x: serverNameContainer.x
         y: serverNameContainer.height
+        topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
 
-        MenuItem {
+        LargeMenuItem {
             text: "Add Camera"
             onTriggered: topbarWrapper.addCameraRequested()
         }
 
-        MenuItem {
+        LargeMenuItem {
             text: "Disconnect"
             onTriggered: topbarWrapper.disconnectRequested()
         }
@@ -114,25 +129,26 @@ Item {
         id: menuPopup
         x: menuButton.x
         y: menuButton.y + menuButton.height + 4
+        topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
 
-        MenuItem {
+        LargeMenuItem {
             text: "Settings"
             onTriggered: topbarWrapper.settingsRequested()
         }
 
-        MenuItem {
+        LargeMenuItem {
             text: "Disconnect"
             onTriggered: topbarWrapper.disconnectRequested()
         }
 
         MenuSeparator {}
 
-        MenuItem {
+        LargeMenuItem {
             text: "About"
             onTriggered: topbarWrapper.aboutRequested()
         }
 
-        MenuItem {
+        LargeMenuItem {
             text: "Exit"
             onTriggered: topbarWrapper.exitRequested()
         }
