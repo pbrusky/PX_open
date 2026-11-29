@@ -390,7 +390,10 @@ Item {
         Item {
             id: timelineHost
             anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: root.timelineBarHeight
-            visible: height > 0; clip: true
+            visible: height > 0
+            // The calendar popup is taller than the collapsed/expanded bar;
+            // let it draw outside the bar while it is open.
+            clip: !gridTimelineLoader.item || !gridTimelineLoader.item.calendarOpen
             Loader {
                 id: gridTimelineLoader
                 anchors.fill: parent; active: !root.hideGridTimeline; source: "qrc:/app/resources/qml/fullscreen/FullscreenTimeline.qml"
