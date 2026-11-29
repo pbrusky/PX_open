@@ -485,6 +485,8 @@ void FFmpegWorker::decodeLoop()
 
     qint64 playStartPtsMs = -1;
     qint64 playStartWallMs = 0;
+    double lastPlaybackSpeed = 1.0;
+    bool wasPaused = false;
 
     const int kMaxOutW = m_highQuality ? 3840 : 1280;
     const int kMaxOutH = m_highQuality ? 2160 : 720;
@@ -552,13 +554,15 @@ void FFmpegWorker::decodeLoop()
                               .arg(m_hwDeviceName));
             }
 
-            // Always push AVFrame (preferred path)
-            FrameQueue* outputQueue = m_queue.load();
-            if (outputQueue) {
-                AVFrame* clone = av_frame_clone(frame);
-                if (clone) {
-                    AVFramePtr ptr(clone, AVFrameDeleter());
-                    outputQueue->pushFrame(std::move(ptr));
+            // Always push AVFrame (preferred path), unless playback is paused.
+            if (!m_paused.load()) {
+                FrameQueue* outputQueue = m_queue.load();
+                if (outputQueue) {
+                    AVFrame* clone = av_frame_clone(frame);
+                    if (clone) {
+                        AVFramePtr ptr(clone, AVFrameDeleter());
+                        outputQueue->pushFrame(std::move(ptr));
+                    }
                 }
             }
 
@@ -632,20 +636,30 @@ void FFmpegWorker::decodeLoop()
                 }
             }
 
-            // Pace non-live playback
+            // Pace non-live playback, honouring pause and speed changes.
             if (!isRtsp && !m_abort.load()) {
+                const bool paused = m_paused.load();
+                const double speed = m_playbackSpeed.load();
                 int64_t pts = frame->best_effort_timestamp;
                 if (pts == AV_NOPTS_VALUE)
                     pts = frame->pts;
 
-                if (pts != AV_NOPTS_VALUE) {
+                if (paused) {
+                    wasPaused = true;
+                    QThread::msleep(20);
+                } else if (pts != AV_NOPTS_VALUE) {
                     const qint64 ptsMs = av_rescale_q(pts, videoStream->time_base, {1, 1000});
-                    if (playStartPtsMs < 0) {
+                    const qint64 nowWall = QDateTime::currentMSecsSinceEpoch();
+                    if (playStartPtsMs < 0 || wasPaused || speed != lastPlaybackSpeed) {
+                        // Re-anchor when starting, resuming, or changing speed.
                         playStartPtsMs = ptsMs;
-                        playStartWallMs = QDateTime::currentMSecsSinceEpoch();
+                        playStartWallMs = nowWall;
+                        lastPlaybackSpeed = speed;
+                        wasPaused = false;
                     } else {
-                        const qint64 targetWall = playStartWallMs + (ptsMs - playStartPtsMs);
-                        const qint64 delay = targetWall - QDateTime::currentMSecsSinceEpoch();
+                        const double scaledDelta = double(ptsMs - playStartPtsMs) / speed;
+                        const qint64 targetWall = playStartWallMs + qint64(scaledDelta);
+                        const qint64 delay = targetWall - nowWall;
                         if (delay > 2 && delay < 1500)
                             QThread::msleep(static_cast<unsigned long>(delay));
                     }

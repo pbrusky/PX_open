@@ -108,7 +108,7 @@ Rectangle {
         emitHover(false)
     }
 
-    height: collapsed ? 4 : 150
+    height: 4
     visible: true
     color: collapsed ? "#00000000" : NxStyle.panel
     border.color: collapsed ? "transparent" : NxStyle.border
@@ -128,11 +128,39 @@ Rectangle {
     property real startTs: 0
     property real endTs: 0
     property bool isPlayback: false
+    property bool playbackPaused: false
+    property real playbackSpeed: 1
     property real hoverTsMs: -1
     property real currentTimeMs: Date.now()
     property real playheadTsMs: 0
 
     property alias exportConfirm: exportConfirmLoader
+
+    function playbackCameraId() {
+        return cameraId !== "" ? cameraId : cameraName
+    }
+
+    function skipPlayback(deltaMs) {
+        var id = timeline.playbackCameraId()
+        if (!frigateRef || id === "" || typeof frigateRef.currentPosition !== "function")
+            return
+        var pos = Number(frigateRef.currentPosition(id)) || 0
+        timeline.seekRequested(pos + deltaMs)
+    }
+
+    function togglePlaybackPause() {
+        var id = timeline.playbackCameraId()
+        timeline.playbackPaused = !timeline.playbackPaused
+        if (frigateRef && typeof frigateRef.setPlaybackPaused === "function" && id !== "")
+            frigateRef.setPlaybackPaused(id, timeline.playbackPaused)
+    }
+
+    function selectPlaybackSpeed(speed) {
+        var id = timeline.playbackCameraId()
+        timeline.playbackSpeed = speed
+        if (frigateRef && typeof frigateRef.setPlaybackSpeed === "function" && id !== "")
+            frigateRef.setPlaybackSpeed(id, speed)
+    }
 
     function updatePlayhead() {
         var next = (isPlayback && playbackPositionMs > 0) ? playbackPositionMs : currentTimeMs
@@ -519,6 +547,8 @@ Rectangle {
         if (!isPlayback) {
             _backendDrivesPlayhead = false
             followLive = true
+            playbackPaused = false
+            playbackSpeed = 1
             updatePlayhead()
         } else {
             followLive = false
@@ -527,6 +557,7 @@ Rectangle {
     }
 
     onCollapsedChanged: {
+        height = collapsed ? 4 : 150
         if (!collapsed)
             activate()
     }
@@ -872,6 +903,9 @@ Rectangle {
         z: 20
         timeline: timeline
         calendarOpen: timeline.calendarOpen
+        isPlayback: timeline.isPlayback
+        playbackPaused: timeline.playbackPaused
+        playbackSpeed: timeline.playbackSpeed
         exportBusy: timeline.exportBusy
         exportPercent: timeline.exportPercent
         onCalendarToggled: {
@@ -892,6 +926,9 @@ Rectangle {
         onExportRequested: timeline.requestExport()
         onClearExportRange: timeline.clearExportRange()
         onCancelExportRequested: timeline.cancelExport()
+        onSkipRequested: function(deltaMs) { timeline.skipPlayback(deltaMs) }
+        onTogglePauseRequested: timeline.togglePlaybackPause()
+        onSpeedSelected: function(speed) { timeline.selectPlaybackSpeed(speed) }
     }
 
     TimelineRuler {

@@ -10,6 +10,9 @@ Rectangle {
     property bool exportBusy: false
     // -1 = unknown size (indeterminate); 0..100 when known / done
     property real exportPercent: 0
+    property bool isPlayback: false
+    property bool playbackPaused: false
+    property real playbackSpeed: 1
 
     signal calendarToggled()
     signal zoomOut()
@@ -18,6 +21,35 @@ Rectangle {
     signal exportRequested()
     signal clearExportRange()
     signal cancelExportRequested()
+    signal skipRequested(real deltaMs)
+    signal togglePauseRequested()
+    signal speedSelected(real speed)
+
+    component TransportButton: Rectangle {
+        id: btn
+        property string labelText: ""
+        property bool active: false
+        signal clicked()
+        width: 34
+        height: 22
+        radius: 3
+        color: btn.active ? "#0C79C3" : "#2A2A32"
+        border.color: btn.active ? "#2395DF" : "#555555"
+        border.width: 1
+        Text {
+            anchors.centerIn: parent
+            text: btn.labelText
+            color: "white"
+            font.pixelSize: 11
+            font.bold: true
+        }
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: btn.clicked()
+        }
+    }
 
     readonly property bool hasExportRange: timeline
         && timeline.exportStartMs > 0
@@ -142,6 +174,43 @@ Rectangle {
                     easing.type: Easing.InOutQuad
                 }
             }
+        }
+    }
+
+    Row {
+        id: transportRow
+        anchors.right: rightRow.left
+        anchors.rightMargin: 12
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 4
+        visible: root.isPlayback && !root.exportBusy
+
+        TransportButton { labelText: "−10s"; onClicked: root.skipRequested(-10000) }
+        TransportButton { labelText: "+10s"; onClicked: root.skipRequested(10000) }
+        TransportButton { labelText: "−1m";  onClicked: root.skipRequested(-60000) }
+        TransportButton { labelText: "+1m";  onClicked: root.skipRequested(60000) }
+        TransportButton {
+            labelText: root.playbackPaused ? "▶" : "❚❚"
+            active: root.playbackPaused
+            onClicked: root.togglePauseRequested()
+        }
+        TransportButton {
+            labelText: "1×"
+            width: 30
+            active: root.playbackSpeed === 1
+            onClicked: root.speedSelected(1)
+        }
+        TransportButton {
+            labelText: "2×"
+            width: 30
+            active: root.playbackSpeed === 2
+            onClicked: root.speedSelected(2)
+        }
+        TransportButton {
+            labelText: "4×"
+            width: 30
+            active: root.playbackSpeed === 4
+            onClicked: root.speedSelected(4)
         }
     }
 

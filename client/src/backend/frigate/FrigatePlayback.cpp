@@ -1217,6 +1217,20 @@ qint64 FrigatePlayback::currentPosition(const QString& cameraId) const
     return m_playbackPositionByCamera.value(cameraId, 0);
 }
 
+void FrigatePlayback::setPlaybackPaused(const QString& cameraId, bool paused)
+{
+    FFmpegWorker* worker = m_playbackWorkers.value(cameraId, nullptr);
+    if (worker)
+        worker->setPaused(paused);
+}
+
+void FrigatePlayback::setPlaybackSpeed(const QString& cameraId, double speed)
+{
+    FFmpegWorker* worker = m_playbackWorkers.value(cameraId, nullptr);
+    if (worker)
+        worker->setPlaybackSpeed(speed);
+}
+
 void FrigatePlayback::switchToLive(const QString& cameraId)
 {
     if (cameraId.trimmed().isEmpty())

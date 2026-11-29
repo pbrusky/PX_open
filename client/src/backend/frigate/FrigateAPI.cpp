@@ -356,6 +356,16 @@ qint64 FrigateAPI::currentPosition(const QString& cameraId)
     return m_playback->currentPosition(cameraId);
 }
 
+void FrigateAPI::setPlaybackPaused(const QString& cameraId, bool paused)
+{
+    m_playback->setPlaybackPaused(cameraId, paused);
+}
+
+void FrigateAPI::setPlaybackSpeed(const QString& cameraId, double speed)
+{
+    m_playback->setPlaybackSpeed(cameraId, speed);
+}
+
 void FrigateAPI::switchToLive(const QString& cameraId)
 {
     m_playback->switchToLive(cameraId);

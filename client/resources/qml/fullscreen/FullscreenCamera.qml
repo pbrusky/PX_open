@@ -404,7 +404,9 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: (timelineLoader.item && !timelineLoader.item.collapsed) ? 0 : 56
+        // Keep the hit area active while the timeline is expanded; its z is
+        // below the timeline, so it does not block the timeline controls.
+        height: 56
         z: 36
         hoverEnabled: true
         acceptedButtons: Qt.NoButton
