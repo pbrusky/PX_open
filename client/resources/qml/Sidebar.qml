@@ -194,7 +194,7 @@ Item {
             Layout.fillWidth: true
             text: "Layouts"
             color: palette.textMuted
-            font.pixelSize: 11
+            font.pixelSize: 14
             font.bold: true
         }
 
@@ -214,7 +214,7 @@ Item {
                 delegate: Rectangle {
                     id: layoutRow
                     width: layoutListView.width
-                    height: 32
+                    height: 44
                     radius: 4
                     color: (modelData.name === sidebar.selectedLayoutName) ? palette.selected : palette.surfaceAlt
 
@@ -228,7 +228,7 @@ Item {
                         anchors.rightMargin: 8
                         text: layoutRow.layoutName
                         color: palette.text
-                        font.pixelSize: 13
+                        font.pixelSize: 17
                         elide: Text.ElideRight
                     }
 
@@ -249,18 +249,19 @@ Item {
                     Menu {
                         id: layoutMenu
                         property string layoutName: ""
-                        MenuItem {
+                        topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
+                        LargeMenuItem {
                             text: "Load"
                             onTriggered: {
                                 sidebar.selectedLayoutName = layoutMenu.layoutName
                                 sidebar.navigate("loadLayout:" + layoutMenu.layoutName)
                             }
                         }
-                        MenuItem {
+                        LargeMenuItem {
                             text: "Overwrite with current grid"
                             onTriggered: sidebar.navigate("saveLayoutAs:" + layoutMenu.layoutName)
                         }
-                        MenuItem {
+                        LargeMenuItem {
                             text: "Delete"
                             onTriggered: sidebar.navigate("deleteLayout:" + layoutMenu.layoutName)
                         }

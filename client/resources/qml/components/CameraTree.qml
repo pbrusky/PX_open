@@ -21,6 +21,20 @@ Item {
 
     readonly property var nx: NxStyle
 
+    component LargeMenuItem: MenuItem {
+        implicitWidth: 240
+        implicitHeight: 50
+        contentItem: Text {
+            text: parent.text
+            color: parent.hovered ? "#FFFFFF" : nx.text
+            font.pixelSize: 17
+            verticalAlignment: Text.AlignVCenter
+        }
+        background: Rectangle {
+            color: parent.hovered ? nx.accent : "transparent"
+        }
+    }
+
     Settings {
         id: settings
         category: "cameraTree"
@@ -536,13 +550,13 @@ Item {
         // Tree header with "new group" action
         Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: 16
+            Layout.preferredHeight: 26
             Text {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Cameras"
                 color: nx.textMuted
-                font.pixelSize: 11
+                font.pixelSize: 16
                 font.bold: true
             }
             Text {
@@ -550,7 +564,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "+ group"
                 color: newGroupArea.containsMouse ? nx.accentHover : nx.textMuted
-                font.pixelSize: 11
+                font.pixelSize: 16
                 MouseArea {
                     id: newGroupArea
                     anchors.fill: parent
@@ -591,7 +605,7 @@ Item {
                 property string decodeMode: tree.decodeState[camKey] || ""
                 property bool isHeader: modelData.kind === "header"
                 property bool isEmpty: modelData.kind === "empty"
-                height: isHeader ? 28 : (isEmpty ? 30 : 34)
+                height: isHeader ? 34 : (isEmpty ? 34 : 44)
 
                 // ---- Section header ----
                 Rectangle {
@@ -620,7 +634,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData.title || ""
                         color: nx.text
-                        font.pixelSize: 12
+                        font.pixelSize: 16
                         font.bold: modelData.key === "favorites"
                         elide: Text.ElideRight
                         width: parent.width - countText.width - 44
@@ -633,7 +647,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: (modelData.count !== undefined && modelData.count !== null) ? modelData.count : ""
                         color: nx.textMuted
-                        font.pixelSize: 11
+                        font.pixelSize: 13
                     }
 
                     MouseArea {
@@ -703,7 +717,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData.name || ""
                         color: nx.text
-                        font.pixelSize: 13
+                        font.pixelSize: 15
                         elide: Text.ElideRight
                     }
 
@@ -893,57 +907,78 @@ Item {
         id: cameraMenu
         property string cameraId: ""
         title: cameraId
+        topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
 
-        MenuItem {
+        LargeMenuItem {
             text: "Open fullscreen"
             onTriggered: tree.cameraFullscreenRequested(cameraMenu.cameraId)
         }
-        MenuItem {
+        LargeMenuItem {
             text: isFavorite(cameraMenu.cameraId) ? "Remove from Favorites" : "Add to Favorites"
             onTriggered: toggleFavorite(cameraMenu.cameraId)
         }
 
-        Menu {
-            id: assignMenu
-            title: "Add to group"
-            onAboutToShow: {
-                clearDynamic(assignMenu)
-                var names = groupOrder
-                for (var i = 0; i < names.length; i++) {
-                    assignMenu.addItem(assignItem.createObject(null, {
-                        cameraId: cameraMenu.cameraId,
-                        groupName: names[i]
-                    }))
-                }
-                assignMenu.addItem(newGroupItem.createObject(null, {
-                    cameraId: cameraMenu.cameraId
-                }))
+        LargeMenuItem {
+            text: "Add to group"
+            onTriggered: {
+                assignMenu.x = cameraMenu.x + cameraMenu.width - 8
+                assignMenu.y = cameraMenu.y
+                assignMenu.open()
             }
         }
 
-        Menu {
-            id: unassignMenu
-            title: "Remove from group"
-            onAboutToShow: {
-                clearDynamic(unassignMenu)
-                var names = groupsForCamera(cameraMenu.cameraId)
-                for (var i = 0; i < names.length; i++) {
-                    unassignMenu.addItem(unassignItem.createObject(null, {
-                        cameraId: cameraMenu.cameraId,
-                        groupName: names[i]
-                    }))
-                }
+        LargeMenuItem {
+            text: "Remove from group"
+            onTriggered: {
+                unassignMenu.x = cameraMenu.x + cameraMenu.width - 8
+                unassignMenu.y = cameraMenu.y
+                unassignMenu.open()
             }
         }
 
         MenuSeparator {}
-        MenuItem {
+        LargeMenuItem {
             text: "Edit Camera"
             onTriggered: tree.navigate("editCamera:" + cameraMenu.cameraId)
         }
-        MenuItem {
+        LargeMenuItem {
             text: "Remove Camera"
             onTriggered: tree.requestRemoveCamera(cameraMenu.cameraId)
+        }
+    }
+
+    Menu {
+        id: assignMenu
+        title: "Add to group"
+        topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
+        onAboutToShow: {
+            clearDynamic(assignMenu)
+            var names = groupOrder
+            for (var i = 0; i < names.length; i++) {
+                assignMenu.addItem(assignItem.createObject(null, {
+                    cameraId: cameraMenu.cameraId,
+                    groupName: names[i]
+                }))
+            }
+            assignMenu.addItem(newGroupItem.createObject(null, {
+                cameraId: cameraMenu.cameraId
+            }))
+        }
+    }
+
+    Menu {
+        id: unassignMenu
+        title: "Remove from group"
+        topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
+        onAboutToShow: {
+            clearDynamic(unassignMenu)
+            var names = groupsForCamera(cameraMenu.cameraId)
+            for (var i = 0; i < names.length; i++) {
+                unassignMenu.addItem(unassignItem.createObject(null, {
+                    cameraId: cameraMenu.cameraId,
+                    groupName: names[i]
+                }))
+            }
         }
     }
 
@@ -958,6 +993,17 @@ Item {
     Component {
         id: assignItem
         MenuItem {
+            implicitWidth: 240
+            implicitHeight: 50
+            contentItem: Text {
+                text: parent.text
+                color: parent.hovered ? "#FFFFFF" : nx.text
+                font.pixelSize: 17
+                verticalAlignment: Text.AlignVCenter
+            }
+            background: Rectangle {
+                color: parent.hovered ? nx.accent : "transparent"
+            }
             property string cameraId: ""
             property string groupName: ""
             text: groupName
@@ -968,6 +1014,17 @@ Item {
     Component {
         id: unassignItem
         MenuItem {
+            implicitWidth: 240
+            implicitHeight: 50
+            contentItem: Text {
+                text: parent.text
+                color: parent.hovered ? "#FFFFFF" : nx.text
+                font.pixelSize: 17
+                verticalAlignment: Text.AlignVCenter
+            }
+            background: Rectangle {
+                color: parent.hovered ? nx.accent : "transparent"
+            }
             property string cameraId: ""
             property string groupName: ""
             text: groupName
@@ -978,6 +1035,17 @@ Item {
     Component {
         id: newGroupItem
         MenuItem {
+            implicitWidth: 240
+            implicitHeight: 50
+            contentItem: Text {
+                text: parent.text
+                color: parent.hovered ? "#FFFFFF" : nx.text
+                font.pixelSize: 17
+                verticalAlignment: Text.AlignVCenter
+            }
+            background: Rectangle {
+                color: parent.hovered ? nx.accent : "transparent"
+            }
             property string cameraId: ""
             text: "New group..."
             onTriggered: {
@@ -991,7 +1059,8 @@ Item {
     Menu {
         id: groupHeaderMenu
         property string groupName: ""
-        MenuItem {
+        topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
+        LargeMenuItem {
             text: "Rename group"
             onTriggered: {
                 groupPopup.targetGroup = groupHeaderMenu.groupName
@@ -999,7 +1068,7 @@ Item {
                 groupPopup.open()
             }
         }
-        MenuItem {
+        LargeMenuItem {
             text: "Delete group"
             onTriggered: deleteGroup(groupHeaderMenu.groupName)
         }
