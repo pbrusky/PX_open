@@ -11,7 +11,6 @@
 #include <QtWebEngineQuick>
 #include <QQuickStyle>
 #include <QIcon>
-#include <QProcess>
 #include <QLoggingCategory>
 #include <QFile>
 #include <QPalette>
@@ -34,53 +33,12 @@
 #include "AboutInfo.h"
 #include "LogService.h"
 
-#ifdef Q_OS_WIN
-#  include <windows.h>
-#endif
-
 extern "C" {
 #include <libavutil/log.h>
 }
 
-bool isAmdGpuPresent()
-{
-#ifdef Q_OS_WIN
-    DISPLAY_DEVICEW dd;
-    dd.cb = sizeof(dd);
-    DWORD deviceIndex = 0;
-
-    while (EnumDisplayDevicesW(NULL, deviceIndex, &dd, 0)) {
-        if (dd.StateFlags & DISPLAY_DEVICE_ACTIVE || dd.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) {
-            const QString gpuName = QString::fromWCharArray(dd.DeviceString).toLower();
-            if (gpuName.contains(QStringLiteral("amd")) ||
-                gpuName.contains(QStringLiteral("radeon")) ||
-                gpuName.contains(QStringLiteral("advanced micro devices")))
-            {
-                return true;
-            }
-        }
-        deviceIndex++;
-    }
-    return false;
-#else
-    QProcess p;
-    p.start(QStringLiteral("lspci"), QStringList());
-    if (!p.waitForFinished(2000)) {
-        p.kill();
-        p.waitForFinished(500);
-        return false;
-    }
-    const QString output = QString::fromLocal8Bit(p.readAllStandardOutput()).toLower();
-    return output.contains("amd") || output.contains("radeon");
-#endif
-}
-
 int main(int argc, char *argv[])
 {
-    if (isAmdGpuPresent()) {
-        qputenv("QT_OPENGL", "software");
-    }
-
 #ifdef Q_OS_WIN
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Direct3D11);
 #else
