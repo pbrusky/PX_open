@@ -33,6 +33,10 @@
 #include "AboutInfo.h"
 #include "LogService.h"
 
+#ifdef Q_OS_WIN
+#  include <windows.h>
+#endif
+
 extern "C" {
 #include <libavutil/log.h>
 }
