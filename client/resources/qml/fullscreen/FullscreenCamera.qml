@@ -362,6 +362,7 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         cameraName: root.cameraName
+        frigateRef: root.frigateRef
         isPlayback: root.isPlayback
         playbackReady: root.playbackReady
         mainReady: liveLayers.mainReady

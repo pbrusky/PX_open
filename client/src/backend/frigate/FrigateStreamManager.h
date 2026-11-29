@@ -42,11 +42,11 @@ public:
     Q_INVOKABLE QObject* getWorker(const QString& cameraName);
     Q_INVOKABLE QObject* getPlaybackWorker(const QString& cameraName);
 
-    Q_INVOKABLE QString cameraResolution(const QString& cameraName) const;
-    Q_INVOKABLE double cameraFps(const QString& cameraName) const;
-    Q_INVOKABLE int cameraBitrateKbps(const QString& cameraName) const;
-    Q_INVOKABLE QString cameraCodec(const QString& cameraName) const;
-    Q_INVOKABLE QString cameraHwDevice(const QString& cameraName) const;
+    Q_INVOKABLE QString cameraResolution(const QString& cameraName, bool fullscreen = false) const;
+    Q_INVOKABLE double cameraFps(const QString& cameraName, bool fullscreen = false) const;
+    Q_INVOKABLE int cameraBitrateKbps(const QString& cameraName, bool fullscreen = false) const;
+    Q_INVOKABLE QString cameraCodec(const QString& cameraName, bool fullscreen = false) const;
+    Q_INVOKABLE QString cameraHwDevice(const QString& cameraName, bool fullscreen = false) const;
 
     Q_INVOKABLE bool isFullscreenTrueMain(const QString& cameraName) const;
 
@@ -61,6 +61,8 @@ signals:
     void fullscreenMainStatus(QString cameraName, bool isTrueMain);
 
 private:
+    static QString statsKey(const QString& cameraName, bool fullscreen);
+
     void stopFullscreenInternal(const QString& cameraName);
     void startGridWorker(const QString& cameraName, FrameQueue* queue, int attempt);
     void startFullscreenWorker(const QString& cameraName,

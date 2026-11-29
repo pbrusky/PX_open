@@ -32,6 +32,20 @@ Item {
         return state !== undefined ? !!state : !!fallback
     }
 
+    function decodeLabel(name, fullscreen) {
+        if (!frigateRef || typeof frigateRef.cameraCodec !== "function")
+            return ""
+        var codec = frigateRef.cameraCodec(name, fullscreen) || ""
+        if (codec.indexOf("(SW)") !== -1)
+            return "Software"
+        if (codec.indexOf("(HW)") !== -1) {
+            var device = (typeof frigateRef.cameraHwDevice === "function")
+                         ? (frigateRef.cameraHwDevice(name, fullscreen) || "") : ""
+            return device !== "" ? device : "Hardware"
+        }
+        return ""
+    }
+
     function refresh() {
         // The QML-side list is updated by MainWindowConnections when streams
         // report online/offline; the C++ getter keeps its initial false value.
@@ -43,12 +57,6 @@ Item {
         for (var i = 0; i < cams.length; i++) {
             var c = cams[i]
             var name = "" + (c.name || c.id || "")
-            var codec = (frigateRef && typeof frigateRef.cameraCodec === "function")
-                        ? (frigateRef.cameraCodec(name) || "") : ""
-            var device = (frigateRef && typeof frigateRef.cameraHwDevice === "function")
-                         ? (frigateRef.cameraHwDevice(name) || "") : ""
-            var isHw = codec.indexOf("(HW)") !== -1
-            var isSw = codec.indexOf("(SW)") !== -1
             var fallback = (c.isOnline !== undefined)
                            ? !!c.isOnline
                            : ((frigateRef && typeof frigateRef.isCameraOnline === "function")
@@ -58,8 +66,8 @@ Item {
             next.push({
                 name: name,
                 online: online,
-                device: isHw ? (device !== "" ? device : "Hardware")
-                             : (isSw ? "Software" : "")
+                deviceGrid: statusPopup.decodeLabel(name, false),
+                deviceFull: statusPopup.decodeLabel(name, true)
             })
         }
         statusPopup.statusModel = next
@@ -155,8 +163,55 @@ Item {
                 border.width: 1
                 radius: 4
 
+                Item {
+                    id: columnHeader
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 1
+                    height: 24
+
+                    Text {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 30
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Camera"
+                        color: statusPopup.mutedColor
+                        font.pixelSize: 11
+                        font.bold: true
+                    }
+
+                    Text {
+                        width: 90
+                        anchors.right: fullHeader.left
+                        anchors.rightMargin: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Grid"
+                        color: statusPopup.mutedColor
+                        font.pixelSize: 11
+                        font.bold: true
+                        horizontalAlignment: Text.AlignRight
+                    }
+
+                    Text {
+                        id: fullHeader
+                        width: 100
+                        anchors.right: parent.right
+                        anchors.rightMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Fullscreen"
+                        color: statusPopup.mutedColor
+                        font.pixelSize: 11
+                        font.bold: true
+                        horizontalAlignment: Text.AlignRight
+                    }
+                }
+
                 ListView {
-                    anchors.fill: parent
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: columnHeader.bottom
+                    anchors.bottom: parent.bottom
                     anchors.margins: 1
                     clip: true
                     model: statusPopup.statusModel
@@ -188,7 +243,7 @@ Item {
                         Text {
                             anchors.left: parent.left
                             anchors.leftMargin: 30
-                            anchors.right: deviceText.left
+                            anchors.right: gridText.left
                             anchors.rightMargin: 8
                             anchors.verticalCenter: parent.verticalCenter
                             text: modelData.name
@@ -198,15 +253,33 @@ Item {
                         }
 
                         Text {
-                            id: deviceText
+                            id: gridText
+                            width: 90
+                            anchors.right: fullText.left
+                            anchors.rightMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: modelData.deviceGrid !== "" ? modelData.deviceGrid : "—"
+                            color: modelData.deviceGrid === "Software" ? "#FFB74D"
+                                   : modelData.deviceGrid !== "" ? "#81C784"
+                                   : statusPopup.mutedColor
+                            font.pixelSize: 12
+                            horizontalAlignment: Text.AlignRight
+                            elide: Text.ElideRight
+                        }
+
+                        Text {
+                            id: fullText
+                            width: 100
                             anchors.right: parent.right
                             anchors.rightMargin: 12
                             anchors.verticalCenter: parent.verticalCenter
-                            text: modelData.device !== "" ? modelData.device : "—"
-                            color: modelData.device === "Software" ? "#FFB74D"
-                                   : modelData.device !== "" ? "#81C784"
+                            text: modelData.deviceFull !== "" ? modelData.deviceFull : "—"
+                            color: modelData.deviceFull === "Software" ? "#FFB74D"
+                                   : modelData.deviceFull !== "" ? "#81C784"
                                    : statusPopup.mutedColor
                             font.pixelSize: 12
+                            horizontalAlignment: Text.AlignRight
+                            elide: Text.ElideRight
                         }
                     }
                 }

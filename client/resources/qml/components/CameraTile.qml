@@ -21,6 +21,7 @@ Item {
     property string codec: ""
     property string hwDevice: ""
     property string streamType: ""
+    property bool infoPanelVisible: false
 
     property var frameQueue: null
     property string boundCameraName: ""
@@ -31,6 +32,20 @@ Item {
     property bool isOnline: cameraName !== "" && frameQueue !== null
 
     signal removeRequested()
+
+    function codecLabel() {
+        if (codec === "")
+            return "—"
+        return codec.replace(/ \((HW|SW)\)/, "").toUpperCase()
+    }
+
+    function decodeLabel() {
+        if (codec.indexOf("(HW)") !== -1)
+            return hwDevice !== "" ? hwDevice : "Hardware"
+        if (codec.indexOf("(SW)") !== -1)
+            return "Software"
+        return "—"
+    }
 
     function bindQueue() {
         if (tile.frigateRef &&
@@ -102,7 +117,7 @@ Item {
         onTriggered: pullStats()
     }
 
-    onCameraNameChanged: bindQueue()
+    onCameraNameChanged: { tile.infoPanelVisible = false; bindQueue() }
     Component.onCompleted: bindQueue()
 
     onVisibleChanged: {
@@ -228,10 +243,69 @@ Item {
         isOnline: tile.isOnline
         selected: mainWindow && mainWindow.selectedCameraId === tile.cameraName
         onInfoRequested: {
-            infoPopup.open()
+            tile.infoPanelVisible = !tile.infoPanelVisible
         }
         onRemoveRequested: {
             tile.handleRemove()
+        }
+    }
+
+    Rectangle {
+        id: infoPanel
+        anchors.top: parent.top
+        anchors.topMargin: 30
+        anchors.right: parent.right
+        anchors.rightMargin: 4
+        width: Math.min(240, parent.width - 8)
+        height: infoCol.implicitHeight + 20
+        radius: 6
+        color: "#000000DD"
+        border.color: "#555555"
+        border.width: 1
+        z: 400
+        visible: tile.infoPanelVisible
+
+        Column {
+            id: infoCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 10
+            spacing: 6
+
+            Text { text: tile.cameraName; color: "white"; font.pixelSize: 14; font.bold: true }
+            Rectangle { width: parent.width; height: 1; color: "#444444" }
+
+            Row {
+                width: parent.width
+                Text { width: 80; text: "Codec"; color: "#E0E0E0"; font.pixelSize: 13; style: Text.Outline; styleColor: "#000000" }
+                Text { text: tile.codecLabel(); color: "white"; font.pixelSize: 12 }
+            }
+            Row {
+                width: parent.width
+                Text { width: 80; text: "Decoding"; color: "#E0E0E0"; font.pixelSize: 13; style: Text.Outline; styleColor: "#000000" }
+                Text {
+                    text: tile.decodeLabel()
+                    color: tile.decodeLabel() === "Software" ? "#FFB74D"
+                          : tile.decodeLabel() !== "—" ? "#81C784" : "#AAAAAA"
+                    font.pixelSize: 12
+                }
+            }
+            Row {
+                width: parent.width
+                Text { width: 80; text: "Resolution"; color: "#E0E0E0"; font.pixelSize: 13; style: Text.Outline; styleColor: "#000000" }
+                Text { text: tile.resolution !== "" ? tile.resolution : "—"; color: "white"; font.pixelSize: 12 }
+            }
+            Row {
+                width: parent.width
+                Text { width: 80; text: "FPS"; color: "#E0E0E0"; font.pixelSize: 13; style: Text.Outline; styleColor: "#000000" }
+                Text { text: tile.fps > 0 ? tile.fps.toFixed(1) : "—"; color: "white"; font.pixelSize: 12 }
+            }
+            Row {
+                width: parent.width
+                Text { width: 80; text: "Bitrate"; color: "#E0E0E0"; font.pixelSize: 13; style: Text.Outline; styleColor: "#000000" }
+                Text { text: tile.bitrateKbps > 0 ? (tile.bitrateKbps + " kbps") : "—"; color: "white"; font.pixelSize: 12 }
+            }
         }
     }
 
@@ -370,7 +444,7 @@ Item {
         MenuItem {
             text: "Camera info"
             enabled: cameraName !== ""
-            onTriggered: infoPopup.open()
+            onTriggered: tile.infoPanelVisible = !tile.infoPanelVisible
         }
         MenuItem {
             text: "Remove Camera"

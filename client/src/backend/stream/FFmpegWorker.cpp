@@ -22,19 +22,25 @@ extern "C" {
 #include <libavutil/hwcontext.h>
 }
 
-static void logDecode(const QString& message)
+void FFmpegWorker::logDecode(const QString& message) const
 {
-    LogService::instance()->write(QStringLiteral("DECODE"), message);
+    LogService::instance()->write(
+        QStringLiteral("DECODE"),
+        m_cameraName.isEmpty() ? message : QStringLiteral("[%1] %2").arg(m_cameraName, message));
 }
 
-static void logStream(const QString& message)
+void FFmpegWorker::logStream(const QString& message) const
 {
-    LogService::instance()->write(QStringLiteral("STREAM"), message);
+    LogService::instance()->write(
+        QStringLiteral("STREAM"),
+        m_cameraName.isEmpty() ? message : QStringLiteral("[%1] %2").arg(m_cameraName, message));
 }
 
-static void logStats(const QString& message)
+void FFmpegWorker::logStats(const QString& message) const
 {
-    LogService::instance()->write(QStringLiteral("STATS"), message);
+    LogService::instance()->write(
+        QStringLiteral("STATS"),
+        m_cameraName.isEmpty() ? message : QStringLiteral("[%1] %2").arg(m_cameraName, message));
 }
 
 FFmpegWorker::FFmpegWorker(QObject* parent)
@@ -86,6 +92,11 @@ void FFmpegWorker::setFrameQueue(FrameQueue* queue)
 void FFmpegWorker::setHighQuality(bool enabled)
 {
     m_highQuality = enabled;
+}
+
+void FFmpegWorker::setCameraName(const QString& name)
+{
+    m_cameraName = name;
 }
 
 void FFmpegWorker::setEmitRgb(bool enabled)
@@ -175,7 +186,7 @@ enum AVPixelFormat FFmpegWorker::getHwFormat(AVCodecContext* ctx, const enum AVP
     }
 
     // No usable hardware output format for this camera/codec/profile.
-    logDecode(QStringLiteral("No HW pixel format offered by decoder; using software"));
+    self->logDecode(QStringLiteral("No HW pixel format offered by decoder; using software"));
     if (ctx->hw_device_ctx)
         av_buffer_unref(&ctx->hw_device_ctx);
     self->clearHw();
@@ -247,8 +258,8 @@ bool FFmpegWorker::openCodec(AVCodecContext** codecCtx,
                 continue;
             }
 
-            logDecode(QStringLiteral("Decoding %1 with %2")
-                          .arg(streamInfo, QString::fromUtf8(candidate.name)));
+            logDecode(QStringLiteral("Codec opened with %1 for %2")
+                          .arg(QString::fromUtf8(candidate.name), streamInfo));
             *codecCtx = ctx;
             return true;
         }
@@ -305,10 +316,14 @@ void FFmpegWorker::updateStats(AVFormatContext* fmtCtx,
     else
         m_codec.clear();
 
-    logStats(QStringLiteral("Stats %1: %2, %3 fps, %4 kbps, %5")
-                 .arg(QUrl(m_url).toString(QUrl::RemoveUserInfo | QUrl::RemoveQuery),
-                      m_resolution, QString::number(m_fps),
-                      QString::number(m_bitrateKbps), m_codec));
+    const QString statsLine = QStringLiteral("Stats %1: %2, %3 fps, %4 kbps, %5")
+                                  .arg(QUrl(m_url).toString(QUrl::RemoveUserInfo | QUrl::RemoveQuery),
+                                       m_resolution, QString::number(m_fps),
+                                       QString::number(m_bitrateKbps), m_codec);
+    if (statsLine != m_lastLoggedStats) {
+        m_lastLoggedStats = statsLine;
+        logStats(statsLine);
+    }
 
     emit statsChanged();
     emit statsUpdated(m_resolution, m_fps, m_bitrateKbps, m_codec);
@@ -336,6 +351,9 @@ int FFmpegWorker::decodeInterruptCb(void* opaque)
 
 void FFmpegWorker::decodeLoop()
 {
+    m_hwActiveLogged = false;
+    m_lastLoggedStats.clear();
+
     if (m_url.isEmpty()) {
         emit openInputFailed(QStringLiteral("Empty URL"));
         emit finished();
@@ -517,6 +535,10 @@ void FFmpegWorker::decodeLoop()
                                          "reporting software decoding")
                               .arg(QString::number(frame->format)));
                 m_usingHw = false;
+            } else if (m_usingHw && !m_hwActiveLogged) {
+                m_hwActiveLogged = true;
+                logDecode(QStringLiteral("Hardware decode active: %1")
+                              .arg(m_hwDeviceName));
             }
 
             // Always push AVFrame (preferred path)

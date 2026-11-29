@@ -420,29 +420,29 @@ void FrigateAPI::testRtsp(const QString& url)
     ff->start(program, args);
 }
 
-QString FrigateAPI::cameraResolution(const QString& cameraName) const
+QString FrigateAPI::cameraResolution(const QString& cameraName, bool fullscreen) const
 {
-    return m_streamManager ? m_streamManager->cameraResolution(cameraName) : QString();
+    return m_streamManager ? m_streamManager->cameraResolution(cameraName, fullscreen) : QString();
 }
 
-double FrigateAPI::cameraFps(const QString& cameraName) const
+double FrigateAPI::cameraFps(const QString& cameraName, bool fullscreen) const
 {
-    return m_streamManager ? m_streamManager->cameraFps(cameraName) : 0.0;
+    return m_streamManager ? m_streamManager->cameraFps(cameraName, fullscreen) : 0.0;
 }
 
-int FrigateAPI::cameraBitrateKbps(const QString& cameraName) const
+int FrigateAPI::cameraBitrateKbps(const QString& cameraName, bool fullscreen) const
 {
-    return m_streamManager ? m_streamManager->cameraBitrateKbps(cameraName) : 0;
+    return m_streamManager ? m_streamManager->cameraBitrateKbps(cameraName, fullscreen) : 0;
 }
 
-QString FrigateAPI::cameraCodec(const QString& cameraName) const
+QString FrigateAPI::cameraCodec(const QString& cameraName, bool fullscreen) const
 {
-    return m_streamManager ? m_streamManager->cameraCodec(cameraName) : QString();
+    return m_streamManager ? m_streamManager->cameraCodec(cameraName, fullscreen) : QString();
 }
 
-QString FrigateAPI::cameraHwDevice(const QString& cameraName) const
+QString FrigateAPI::cameraHwDevice(const QString& cameraName, bool fullscreen) const
 {
-    return m_streamManager ? m_streamManager->cameraHwDevice(cameraName) : QString();
+    return m_streamManager ? m_streamManager->cameraHwDevice(cameraName, fullscreen) : QString();
 }
 
 bool FrigateAPI::isFullscreenTrueMain(const QString& cameraName) const

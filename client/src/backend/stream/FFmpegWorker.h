@@ -35,6 +35,7 @@ public:
     void setTestMode(bool enabled);
     void setFrameQueue(FrameQueue* queue);
     void setHighQuality(bool enabled);
+    void setCameraName(const QString& name);
     void setEmitRgb(bool enabled);
     void setStartOffsetSec(qint64 sec);
 
@@ -83,15 +84,21 @@ private:
                    bool tryHw);
     void clearHw();
 
+    void logDecode(const QString& message) const;
+    void logStream(const QString& message) const;
+    void logStats(const QString& message) const;
+
     static int decodeInterruptCb(void* opaque);
     static enum AVPixelFormat getHwFormat(AVCodecContext* ctx, const enum AVPixelFormat* pix_fmts);
 
     QString m_url;
+    QString m_cameraName;
     std::atomic_bool m_abort{false};
     bool m_testMode = false;
     bool m_highQuality = false;
     bool m_emitRgb = true;
     bool m_usingHw = false;
+    bool m_hwActiveLogged = false;
     qint64 m_startOffsetSec = 0;
 
     std::atomic<FrameQueue*> m_queue{nullptr};
@@ -101,6 +108,7 @@ private:
     int m_bitrateKbps = 0;
     QString m_codec;
     QString m_hwDeviceName;
+    QString m_lastLoggedStats;
 
     AVBufferRef* m_hwDeviceCtx = nullptr;
     AVPixelFormat m_hwPixFmt = AV_PIX_FMT_NONE;
