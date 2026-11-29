@@ -17,6 +17,7 @@ Item {
 
     property var devices: []
     property bool discoveryRunning: false
+    property var progressLines: []
 
     // Camera chosen while waiting for getRtsp()
     property string pendingAddress: ""
@@ -146,6 +147,7 @@ Item {
 
                     onAccepted: {
                         devices = []
+                        progressLines = []
                         discoveryRunning = true
                         if (frigateRef)
                             frigateRef.discoverOnvif(userField.text, passField.text)
@@ -162,6 +164,7 @@ Item {
 
                 onClicked: {
                     devices = []
+                    progressLines = []
                     discoveryRunning = true
                     if (frigateRef)
                         frigateRef.discoverOnvif(userField.text, passField.text)
@@ -170,7 +173,7 @@ Item {
 
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 44
+                Layout.preferredHeight: 70
                 radius: 2
                 color: NxStyle.surface
                 border.color: NxStyle.border
@@ -178,11 +181,19 @@ Item {
 
                 Text {
                     anchors.centerIn: parent
-                    text: discoveryRunning
-                          ? "Scanning for ONVIF devices on the network..."
-                          : (devices.length > 0
-                             ? "Scan completed — " + devices.length + " device(s) found"
-                             : "Ready to scan")
+                    text: {
+                        if (discoveryRunning) {
+                            if (progressLines.length > 0)
+                                return progressLines[progressLines.length - 1]
+                            return "Scanning for ONVIF devices on the network..."
+                        }
+                        return devices.length > 0
+                               ? "Scan completed — " + devices.length + " device(s) found"
+                               : "Ready to scan"
+                    }
+                    width: parent.width - 16
+                    wrapMode: Text.WordWrap
+                    horizontalAlignment: Text.AlignHCenter
                     color: discoveryRunning ? NxStyle.warning : NxStyle.textMuted
                     font.pixelSize: 13
                 }
@@ -322,6 +333,10 @@ Item {
         function onOnvifDevicesDiscovered(devicesList) {
             discoveryRunning = false
             devices = devicesList
+        }
+
+        function onOnvifProgress(lines) {
+            progressLines = lines || []
         }
 
         function onRtspResolved(rtsp) {

@@ -5,6 +5,7 @@
 #include <QString>
 #include <QVariantList>
 #include <QNetworkAccessManager>
+#include <QTimer>
 
 class FrigateOnvif : public QObject
 {
@@ -29,8 +30,13 @@ signals:
     void onvifError(QString message);
 
 private:
+    void pollOnvifProgress();
+
     QString m_moduleServer;
     QNetworkAccessManager* m_net;
+    QTimer* m_progressTimer = nullptr;
+    QString m_onvifJobId;
+    bool m_polling = false;
 
     QVariantList m_onvifProgress;
 };
