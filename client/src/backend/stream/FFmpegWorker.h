@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QString>
 #include <QImage>
+#include <QVector>
 #include <atomic>
 #include <memory>
 
@@ -34,11 +35,16 @@ public:
     void setTestMode(bool enabled);
     void setFrameQueue(FrameQueue* queue);
     void setHighQuality(bool enabled);
+    void setCameraName(const QString& name);
+    void setEmitRgb(bool enabled);
+    void setStartOffsetSec(qint64 sec);
 
     QString resolution() const { return m_resolution; }
     double fps() const { return m_fps; }
     int bitrateKbps() const { return m_bitrateKbps; }
     QString codec() const { return m_codec; }
+    QString hwDevice() const { return m_hwDeviceName; }
+    bool usingHw() const { return m_usingHw; }
 
     bool isAbortRequested() const { return m_abort.load(); }
 
@@ -56,35 +62,56 @@ signals:
     void statsChanged();
     void statsUpdated(const QString& resolution, double fps,
                       int bitrateKbps, const QString& codec);
+    void hwDeviceChanged(const QString& device);
+    void usingHwChanged(bool usingHw);
 
 private:
+    struct HwCandidate {
+        AVHWDeviceType type;
+        AVPixelFormat pixFmt;
+        const char* name;
+    };
+
     void decodeLoop();
     void updateStats(AVFormatContext* fmtCtx,
                      AVCodecContext* codecCtx,
                      AVStream* videoStream);
 
-    bool initHwDevice(AVCodecContext* ctx);
+    static QVector<HwCandidate> hwCandidates();
+    static void configureCodecContext(AVCodecContext* ctx, bool highQuality);
+    bool initHwDevice(AVCodecContext* ctx, const HwCandidate& candidate);
     bool openCodec(AVCodecContext** codecCtx,
                    const AVCodec* codec,
                    AVCodecParameters* params,
                    bool tryHw);
     void clearHw();
+    void setUsingHw(bool value);
+
+    void logDecode(const QString& message) const;
+    void logStream(const QString& message) const;
+    void logStats(const QString& message) const;
 
     static int decodeInterruptCb(void* opaque);
     static enum AVPixelFormat getHwFormat(AVCodecContext* ctx, const enum AVPixelFormat* pix_fmts);
 
     QString m_url;
+    QString m_cameraName;
     std::atomic_bool m_abort{false};
     bool m_testMode = false;
     bool m_highQuality = false;
+    bool m_emitRgb = true;
     bool m_usingHw = false;
+    bool m_hwActiveLogged = false;
+    qint64 m_startOffsetSec = 0;
 
-    FrameQueue* m_queue = nullptr;
+    std::atomic<FrameQueue*> m_queue{nullptr};
 
     QString m_resolution;
     double m_fps = 0.0;
     int m_bitrateKbps = 0;
     QString m_codec;
+    QString m_hwDeviceName;
+    QString m_lastLoggedStats;
 
     AVBufferRef* m_hwDeviceCtx = nullptr;
     AVPixelFormat m_hwPixFmt = AV_PIX_FMT_NONE;

@@ -74,6 +74,8 @@ FrigateAPI::FrigateAPI(QObject* parent)
 
     connect(m_timeline, &FrigateTimeline::recordingsLoaded,
             this, &FrigateAPI::recordingsLoaded);
+    connect(m_timeline, &FrigateTimeline::recordingsRefreshFinished,
+            this, &FrigateAPI::recordingsRefreshFinished);
     connect(m_timeline, &FrigateTimeline::eventsLoaded,
             this, &FrigateAPI::eventsLoaded);
     connect(m_timeline, &FrigateTimeline::motionActivityLoaded,
@@ -102,6 +104,10 @@ FrigateAPI::FrigateAPI(QObject* parent)
     });
     connect(m_streamManager, &FrigateStreamManager::cameraStatsChanged,
             this, &FrigateAPI::cameraStatsChanged);
+    connect(m_streamManager, &FrigateStreamManager::cameraHwDeviceChanged,
+            this, &FrigateAPI::cameraHwDeviceChanged);
+    connect(m_streamManager, &FrigateStreamManager::cameraUsingHwChanged,
+            this, &FrigateAPI::cameraUsingHwChanged);
     connect(m_streamManager, &FrigateStreamManager::fullscreenFrameReady,
             this, &FrigateAPI::fullscreenFrameReady);
     connect(m_streamManager, &FrigateStreamManager::fullscreenUsingSub,
@@ -283,9 +289,15 @@ void FrigateAPI::loadMotionActivity(const QString& cameraId)
     m_timeline->loadMotionActivity(cameraId);
 }
 
-void FrigateAPI::loadRecordingsRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec)
+void FrigateAPI::loadRecordingsRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec,
+                                     bool dayRange)
 {
-    m_timeline->loadRecordingsRange(cameraId, afterSec, beforeSec);
+    m_timeline->loadRecordingsRange(cameraId, afterSec, beforeSec, dayRange);
+}
+
+void FrigateAPI::loadRecordingsForDay(const QString& cameraId, qint64 afterSec, qint64 beforeSec)
+{
+    m_timeline->loadRecordingsRange(cameraId, afterSec, beforeSec, true);
 }
 
 void FrigateAPI::loadEventsRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec)
@@ -331,6 +343,11 @@ void FrigateAPI::seek(const QString& cameraId, qint64 timestampMs)
 void FrigateAPI::startPlayback(const QString& cameraId, qint64 timestampMs)
 {
     m_playback->startPlayback(cameraId, timestampMs);
+}
+
+void FrigateAPI::warmRecordings(const QString& cameraId, qint64 timestampMs)
+{
+    m_playback->warmRecordings(cameraId, timestampMs);
 }
 
 qint64 FrigateAPI::currentPosition(const QString& cameraId)
@@ -405,24 +422,34 @@ void FrigateAPI::testRtsp(const QString& url)
     ff->start(program, args);
 }
 
-QString FrigateAPI::cameraResolution(const QString& cameraName) const
+QString FrigateAPI::cameraResolution(const QString& cameraName, bool fullscreen) const
 {
-    return m_streamManager ? m_streamManager->cameraResolution(cameraName) : QString();
+    return m_streamManager ? m_streamManager->cameraResolution(cameraName, fullscreen) : QString();
 }
 
-double FrigateAPI::cameraFps(const QString& cameraName) const
+double FrigateAPI::cameraFps(const QString& cameraName, bool fullscreen) const
 {
-    return m_streamManager ? m_streamManager->cameraFps(cameraName) : 0.0;
+    return m_streamManager ? m_streamManager->cameraFps(cameraName, fullscreen) : 0.0;
 }
 
-int FrigateAPI::cameraBitrateKbps(const QString& cameraName) const
+int FrigateAPI::cameraBitrateKbps(const QString& cameraName, bool fullscreen) const
 {
-    return m_streamManager ? m_streamManager->cameraBitrateKbps(cameraName) : 0;
+    return m_streamManager ? m_streamManager->cameraBitrateKbps(cameraName, fullscreen) : 0;
 }
 
-QString FrigateAPI::cameraCodec(const QString& cameraName) const
+QString FrigateAPI::cameraCodec(const QString& cameraName, bool fullscreen) const
 {
-    return m_streamManager ? m_streamManager->cameraCodec(cameraName) : QString();
+    return m_streamManager ? m_streamManager->cameraCodec(cameraName, fullscreen) : QString();
+}
+
+QString FrigateAPI::cameraHwDevice(const QString& cameraName, bool fullscreen) const
+{
+    return m_streamManager ? m_streamManager->cameraHwDevice(cameraName, fullscreen) : QString();
+}
+
+bool FrigateAPI::cameraUsingHw(const QString& cameraName, bool fullscreen) const
+{
+    return m_streamManager ? m_streamManager->cameraUsingHw(cameraName, fullscreen) : false;
 }
 
 bool FrigateAPI::isFullscreenTrueMain(const QString& cameraName) const

@@ -56,10 +56,12 @@ public:
     Q_INVOKABLE void stopAllStreamsAndWait(int timeoutMs = 3000);
     Q_INVOKABLE QObject* getWorker(const QString& cameraName);
 
-    Q_INVOKABLE QString cameraResolution(const QString& cameraName) const;
-    Q_INVOKABLE double cameraFps(const QString& cameraName) const;
-    Q_INVOKABLE int cameraBitrateKbps(const QString& cameraName) const;
-    Q_INVOKABLE QString cameraCodec(const QString& cameraName) const;
+    Q_INVOKABLE QString cameraResolution(const QString& cameraName, bool fullscreen = false) const;
+    Q_INVOKABLE double cameraFps(const QString& cameraName, bool fullscreen = false) const;
+    Q_INVOKABLE int cameraBitrateKbps(const QString& cameraName, bool fullscreen = false) const;
+    Q_INVOKABLE QString cameraCodec(const QString& cameraName, bool fullscreen = false) const;
+    Q_INVOKABLE QString cameraHwDevice(const QString& cameraName, bool fullscreen = false) const;
+    Q_INVOKABLE bool cameraUsingHw(const QString& cameraName, bool fullscreen = false) const;
 
     Q_INVOKABLE bool isFullscreenTrueMain(const QString& cameraName) const;
 
@@ -67,7 +69,9 @@ public:
     Q_INVOKABLE void loadEvents(const QString& cameraId);
     Q_INVOKABLE void loadMotionActivity(const QString& cameraId);
 
-    Q_INVOKABLE void loadRecordingsRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec);
+    Q_INVOKABLE void loadRecordingsRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec,
+                                         bool dayRange = false);
+    Q_INVOKABLE void loadRecordingsForDay(const QString& cameraId, qint64 afterSec, qint64 beforeSec);
     Q_INVOKABLE void loadEventsRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec);
     Q_INVOKABLE void loadMotionActivityRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec);
 
@@ -80,6 +84,7 @@ public:
 
     Q_INVOKABLE void seek(const QString& cameraId, qint64 timestampMs);
     Q_INVOKABLE void startPlayback(const QString& cameraId, qint64 timestampMs);
+    Q_INVOKABLE void warmRecordings(const QString& cameraId, qint64 timestampMs);
     Q_INVOKABLE qint64 currentPosition(const QString& cameraId);
     Q_INVOKABLE void switchToLive(const QString& cameraId);
     Q_INVOKABLE void stopPlayback(const QString& cameraId);
@@ -112,6 +117,8 @@ signals:
 
     void cameraStatsChanged(QString cameraName, QString resolution,
                             double fps, int bitrateKbps, QString codec);
+    void cameraHwDeviceChanged(QString cameraName, QString device);
+    void cameraUsingHwChanged(QString cameraName, bool usingHw);
 
     void fullscreenFrameReady(QString cameraName);
     void fullscreenUsingSub(QString cameraName);
@@ -123,6 +130,7 @@ signals:
     void onvifError(QString message);
 
     void recordingsLoaded(const QString& cameraId, const QVariantList& segments);
+    void recordingsRefreshFinished(const QString& cameraId);
     void eventsLoaded(const QString& cameraId, const QVariantList& events);
     void motionActivityLoaded(const QString& cameraId, const QVariantList& points);
     void recordingDaysLoaded(const QString& cameraId, const QStringList& days);

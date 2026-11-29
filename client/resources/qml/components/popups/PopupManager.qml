@@ -40,6 +40,11 @@ Item {
         if (obj.closeRequested)
             obj.closeRequested.connect(closePopup)
 
+        // QQC2 Popup-based dialogs start hidden until open() is called.
+        // Item-based overlays (About, Add Camera, ...) are visible on create.
+        if (typeof obj.open === "function")
+            obj.open()
+
         popupOpened(path)
     }
 
@@ -54,6 +59,8 @@ Item {
             try { popup.closeRequested.disconnect(closePopup) } catch (e) {}
         }
 
+        if (typeof popup.close === "function")
+            popup.close()
         popup.visible = false
         popup.destroy()
         popupClosed("")

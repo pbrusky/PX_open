@@ -18,6 +18,7 @@ from config import (
     FRIGATE_MEDIA_PATH,
     FRIGATE_CACHE_PATH,
 )
+from config_sync import sync_config
 
 def backup_file(path):
     p = Path(path)
@@ -42,6 +43,11 @@ def save_yaml(path, data):
     try:
         with open(str(path), "w", encoding="utf-8") as f:
             yaml.safe_dump(data, f, default_flow_style=False, sort_keys=False, allow_unicode=True)
+        if os.path.abspath(str(path)) == os.path.abspath(str(FRIGATE_CONFIG_PATH)):
+            ok, err = sync_config()
+            if not ok:
+                print("[remove_camera] config sync failed:", err)
+                return False
         return True
     except Exception:
         return False

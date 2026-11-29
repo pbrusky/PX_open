@@ -5,7 +5,9 @@ import threading
 import time
 import subprocess
 import sys
+import uuid
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 from config import (
     LAN_IP, HTTP_PORT, HTTPS_PORT, BROADCAST_IP,
@@ -14,6 +16,7 @@ from config import (
     GO2RTC_CONFIG_PATH,
     CONFIG_FILE,
     FRIGATE_VERSION,
+    PX_OPEN_VERSION,
 )
 
 from https_server import start_https_server
@@ -23,8 +26,78 @@ from edit_camera import edit_camera
 from remove_camera import remove_camera
 from config_file import get_frigate_config, save_frigate_config, get_go2rtc_config, save_go2rtc_config
 
+# Detect how Frigate sees /config at startup and persist it in config.json.
+# Fresh installs (config.json deleted) get the correct mode automatically.
+try:
+    from config_sync import detect_mode
+    _config_mode = detect_mode()
+    if _config_mode in ("bind", "volume"):
+        print(f"[config_sync] /config mode: {_config_mode} (saved to config.json)")
+except Exception as e:
+    print(f"[config_sync] startup detection skipped: {e}")
+
 HOST = "0.0.0.0"
 DISCOVERY_PORT = 3666
+
+# ONVIF scans run in the background; clients poll /api/onvifProgress?jobId=...
+_onvif_jobs = {}
+_onvif_jobs_lock = threading.Lock()
+
+
+def _onvif_progress_lines():
+    try:
+        with open(PROGRESS_FILE, "r", encoding="utf-8") as f:
+            return [line.strip() for line in f if line.strip()]
+    except Exception:
+        return []
+
+
+def _prune_onvif_jobs_locked():
+    """Called with _onvif_jobs_lock held."""
+    now = time.time()
+    for job_id, job in list(_onvif_jobs.items()):
+        if job.get("status") == "done" and now - job.get("finished", 0) > 600:
+            del _onvif_jobs[job_id]
+
+    done = [jid for jid, job in _onvif_jobs.items() if job.get("status") == "done"]
+    if len(done) > 10:
+        for job_id in done[:-10]:
+            del _onvif_jobs[job_id]
+
+
+def _finish_onvif_job(job_id, devices=None, error=""):
+    with _onvif_jobs_lock:
+        job = _onvif_jobs.get(job_id)
+        if job is None:
+            return
+        job["status"] = "done"
+        job["devices"] = devices or []
+        job["error"] = error
+        job["finished"] = time.time()
+
+
+def _run_onvif_job(job_id, prefix, username, password):
+    try:
+        script_path = Path(__file__).with_name("onvif_scan.py")
+        result = subprocess.run(
+            [sys.executable, str(script_path), prefix, username, password],
+            capture_output=True,
+            text=True,
+            timeout=40,
+            stdin=subprocess.DEVNULL,
+            cwd=str(Path(__file__).resolve().parent),
+        )
+        if result.stderr.strip():
+            print("[ONVIF Scanner] Stderr:", result.stderr.strip())
+        devices = json.loads(result.stdout.strip() or "[]")
+        print(f"[ONVIF] Job {job_id} found {len(devices)} device(s)")
+        _finish_onvif_job(job_id, devices)
+    except subprocess.TimeoutExpired:
+        print(f"[ONVIF] Job {job_id} timed out")
+        _finish_onvif_job(job_id, error="scanner timed out")
+    except Exception as e:
+        print(f"[ONVIF] Job {job_id} error: {e}")
+        _finish_onvif_job(job_id, error=str(e))
 
 
 def get_onvif_scan_prefix() -> str:
@@ -138,35 +211,23 @@ class VMSHandler(http.server.BaseHTTPRequestHandler):
                 else:
                     prefix = get_onvif_scan_prefix()
 
-                print(f"[ONVIF] Discovery requested user='{username}' subnet={prefix}")
+                job_id = uuid.uuid4().hex
+                with _onvif_jobs_lock:
+                    _prune_onvif_jobs_locked()
+                    _onvif_jobs[job_id] = {
+                        "status": "running",
+                        "devices": [],
+                        "error": "",
+                    }
 
-                try:
-                    script_path = Path(__file__).with_name("onvif_scan.py")
-                    result = subprocess.run(
-                        [sys.executable, str(script_path), prefix, username, password],
-                        capture_output=True,
-                        text=True,
-                        timeout=40,
-                        stdin=subprocess.DEVNULL,
-                        cwd=str(Path(__file__).resolve().parent),
-                    )
+                print(f"[ONVIF] Discovery job {job_id} queued user='{username}' subnet={prefix}")
+                threading.Thread(
+                    target=_run_onvif_job,
+                    args=(job_id, prefix, username, password),
+                    daemon=True,
+                ).start()
 
-                    if result.stderr.strip():
-                        print("[ONVIF Scanner] Stderr:", result.stderr.strip())
-
-                    devices = json.loads(result.stdout.strip() or "[]")
-                    print(f"[ONVIF] Found {len(devices)} device(s)")
-                    return self.send_json({"devices": devices})
-
-                except subprocess.TimeoutExpired:
-                    print("[ONVIF] Scanner timed out")
-                    return self.send_json({"devices": []})
-                except json.JSONDecodeError:
-                    print("[ONVIF] Failed to parse scanner output")
-                    return self.send_json({"devices": []})
-                except Exception as e:
-                    print(f"[ONVIF] Error: {e}")
-                    return self.send_json({"devices": []})
+                return self.send_json({"jobId": job_id, "status": "running"})
 
             if self.path == "/api/getRtsp":
                 ip = data.get("ip")
@@ -292,7 +353,7 @@ class VMSHandler(http.server.BaseHTTPRequestHandler):
                     "id": MODULE_ID,
                     "systemId": SYSTEM_ID,
                     "name": SYSTEM_NAME,
-                    "version": "1.0.8",
+                    "version": PX_OPEN_VERSION,
                     "frigateVersion": FRIGATE_VERSION,
                     "status": "online",
                     "httpPort": HTTP_PORT,
@@ -307,12 +368,16 @@ class VMSHandler(http.server.BaseHTTPRequestHandler):
             return self.send_json(get_go2rtc_config())
 
         if self.path.startswith("/api/onvifProgress"):
-            try:
-                with open(PROGRESS_FILE, "r", encoding="utf-8") as f:
-                    lines = [line.strip() for line in f.readlines() if line.strip()]
-            except Exception:
-                lines = []
-            return self.send_json({"progress": lines})
+            query = parse_qs(urlparse(self.path).query)
+            job_id = query.get("jobId", [""])[0]
+            with _onvif_jobs_lock:
+                job = dict(_onvif_jobs.get(job_id, {}))
+            return self.send_json({
+                "status": job.get("status", "unknown"),
+                "devices": job.get("devices", []),
+                "error": job.get("error", ""),
+                "progress": _onvif_progress_lines(),
+            })
 
         return self.send_json({"status": "ok"})
 
@@ -323,7 +388,7 @@ if __name__ == "__main__":
 
     threading.Thread(target=broadcast_discovery, daemon=True).start()
 
-    httpd = http.server.HTTPServer((HOST, HTTP_PORT), VMSHandler)
+    httpd = http.server.ThreadingHTTPServer((HOST, HTTP_PORT), VMSHandler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     print(f"[*] HTTP server running → http://{LAN_IP}:{HTTP_PORT}")
 

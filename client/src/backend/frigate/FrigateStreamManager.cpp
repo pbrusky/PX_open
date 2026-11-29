@@ -2,12 +2,19 @@
 #include "FrameQueue.h"
 #include "FFmpegWorker.h"
 
+#include <QDebug>
+#include <QPointer>
 #include <QVariant>
 #include <QSet>
 #include <QThread>
 #include <QTimer>
 #include <QDateTime>
 #include <QUrl>
+
+QString FrigateStreamManager::statsKey(const QString& cameraName, bool fullscreen)
+{
+    return cameraName + (fullscreen ? QStringLiteral("|fullscreen") : QStringLiteral("|grid"));
+}
 
 FrigateStreamManager::FrigateStreamManager(QObject* parent)
     : QObject(parent)
@@ -125,7 +132,26 @@ static void stopWorkerThreadAsync(FFmpegWorker* worker, QThread* thread)
     QObject::disconnect(worker, &FFmpegWorker::statsUpdated, nullptr, nullptr);
     QObject::disconnect(worker, &FFmpegWorker::streamStarted, nullptr, nullptr);
     QObject::disconnect(worker, &FFmpegWorker::streamStopped, nullptr, nullptr);
+    QObject::disconnect(worker, &FFmpegWorker::hwDeviceChanged, nullptr, nullptr);
+    QObject::disconnect(worker, &FFmpegWorker::usingHwChanged, nullptr, nullptr);
     worker->stopDecoding();
+}
+
+// Keep a queue alive until the worker that writes to it has actually finished.
+static void retireFrameQueue(FrameQueue* queue, QThread* thread, QObject* context)
+{
+    if (!queue)
+        return;
+
+    queue->setParent(nullptr);
+
+    if (thread && thread->isRunning()) {
+        QObject::connect(thread, &QThread::finished, context, [queue]() {
+            queue->deleteLater();
+        }, Qt::QueuedConnection);
+    } else {
+        QTimer::singleShot(0, queue, &QObject::deleteLater);
+    }
 }
 
 void FrigateStreamManager::startGridWorker(const QString& cameraName,
@@ -145,6 +171,7 @@ void FrigateStreamManager::startGridWorker(const QString& cameraName,
 
     FFmpegWorker* worker = new FFmpegWorker(nullptr);
     worker->setUrl(url);
+    worker->setCameraName(cameraName);
     worker->setFrameQueue(queue);
     worker->setHighQuality(false);
     m_workers.insert(cameraName, worker);
@@ -154,7 +181,7 @@ void FrigateStreamManager::startGridWorker(const QString& cameraName,
     }, Qt::QueuedConnection);
 
     connect(worker, &FFmpegWorker::openInputFailed, this,
-            [this, cameraName, attempt](const QString&) {
+            [this, cameraName, attempt, queue](const QString&) {
         emit cameraOffline(cameraName);
 
         FFmpegWorker* w = m_workers.take(cameraName);
@@ -166,13 +193,11 @@ void FrigateStreamManager::startGridWorker(const QString& cameraName,
                               : (attempt == 1) ? 3000
                               : (attempt == 2) ? 5000
                               : 8000;
-            QTimer::singleShot(delayMs, this, [this, cameraName, attempt]() {
-                if (!m_queues.contains(cameraName))
+            QPointer<FrameQueue> weakQueue(queue);
+            QTimer::singleShot(delayMs, this, [this, cameraName, attempt, weakQueue]() {
+                if (weakQueue.isNull() || m_queues.value(cameraName, nullptr) != weakQueue.data())
                     return;
-                FrameQueue* q = m_queues.value(cameraName);
-                if (!q)
-                    return;
-                startGridWorker(cameraName, q, attempt + 1);
+                startGridWorker(cameraName, weakQueue.data(), attempt + 1);
             });
         }
     }, Qt::QueuedConnection);
@@ -180,11 +205,24 @@ void FrigateStreamManager::startGridWorker(const QString& cameraName,
     connect(worker, &FFmpegWorker::statsUpdated, this,
             [this, cameraName](const QString& resolution, double fps,
                                int bitrateKbps, const QString& codec) {
-        m_statResolution[cameraName] = resolution;
-        m_statFps[cameraName] = fps;
-        m_statBitrate[cameraName] = bitrateKbps;
-        m_statCodec[cameraName] = codec;
+        const QString key = statsKey(cameraName, false);
+        m_statResolution[key] = resolution;
+        m_statFps[key] = fps;
+        m_statBitrate[key] = bitrateKbps;
+        m_statCodec[key] = codec;
         emit cameraStatsChanged(cameraName, resolution, fps, bitrateKbps, codec);
+    }, Qt::QueuedConnection);
+
+    connect(worker, &FFmpegWorker::hwDeviceChanged, this,
+            [this, cameraName](const QString& device) {
+        m_statHwDevice[statsKey(cameraName, false)] = device;
+        emit cameraHwDeviceChanged(cameraName, device);
+    }, Qt::QueuedConnection);
+
+    connect(worker, &FFmpegWorker::usingHwChanged, this,
+            [this, cameraName](bool usingHw) {
+        m_statUsingHw[statsKey(cameraName, false)] = usingHw;
+        emit cameraUsingHwChanged(cameraName, usingHw);
     }, Qt::QueuedConnection);
 
     QThread* thread = new QThread(nullptr);
@@ -243,6 +281,7 @@ void FrigateStreamManager::startFullscreenWorker(const QString& cameraName,
 
     FFmpegWorker* worker = new FFmpegWorker(nullptr);
     worker->setUrl(url);
+    worker->setCameraName(cameraName + QStringLiteral(" (fullscreen)"));
     worker->setFrameQueue(queue);
     worker->setHighQuality(true);
     m_fullscreenWorkers.insert(cameraName, worker);
@@ -264,11 +303,22 @@ void FrigateStreamManager::startFullscreenWorker(const QString& cameraName,
     connect(worker, &FFmpegWorker::statsUpdated, this,
             [this, cameraName](const QString& resolution, double fps,
                                int bitrateKbps, const QString& codec) {
-        m_statResolution[cameraName] = resolution;
-        m_statFps[cameraName] = fps;
-        m_statBitrate[cameraName] = bitrateKbps;
-        m_statCodec[cameraName] = codec;
-        emit cameraStatsChanged(cameraName, resolution, fps, bitrateKbps, codec);
+        const QString key = statsKey(cameraName, true);
+        m_statResolution[key] = resolution;
+        m_statFps[key] = fps;
+        m_statBitrate[key] = bitrateKbps;
+        m_statCodec[key] = codec;
+        // Shared UI signals reflect the grid stream; keep fullscreen stats local.
+    }, Qt::QueuedConnection);
+
+    connect(worker, &FFmpegWorker::hwDeviceChanged, this,
+            [this, cameraName](const QString& device) {
+        m_statHwDevice[statsKey(cameraName, true)] = device;
+    }, Qt::QueuedConnection);
+
+    connect(worker, &FFmpegWorker::usingHwChanged, this,
+            [this, cameraName](bool usingHw) {
+        m_statUsingHw[statsKey(cameraName, true)] = usingHw;
     }, Qt::QueuedConnection);
 
     connect(worker, &FFmpegWorker::openInputFailed, this,
@@ -322,10 +372,7 @@ QObject* FrigateStreamManager::getFullscreenQueue(const QString& cameraName)
 
     if (m_fullscreenQueues.contains(cameraName)) {
         FrameQueue* stale = m_fullscreenQueues.take(cameraName);
-        if (stale) {
-            stale->setParent(nullptr);
-            QTimer::singleShot(200, stale, &QObject::deleteLater);
-        }
+        retireFrameQueue(stale, m_fullscreenThreads.value(cameraName, nullptr), this);
     }
 
     m_fullscreenFrameNotified.remove(cameraName);
@@ -337,8 +384,8 @@ QObject* FrigateStreamManager::getFullscreenQueue(const QString& cameraName)
     m_fullscreenQueues.insert(cameraName, queue);
 
     connect(queue, &FrameQueue::frameReady, this,
-            [this, cameraName]() {
-        if (!m_fullscreenQueues.contains(cameraName))
+            [this, cameraName, queue]() {
+        if (m_fullscreenQueues.value(cameraName, nullptr) != queue)
             return;
         if (!m_fullscreenFrameNotified.contains(cameraName))
             m_fullscreenFrameNotified.insert(cameraName);
@@ -375,18 +422,16 @@ void FrigateStreamManager::stopFullscreenInternal(const QString& cameraName)
     m_fullscreenFrameNotified.remove(cameraName);
     m_fullscreenIsTrueMain.remove(cameraName);
 
+    QThread* thread = nullptr;
     if (m_fullscreenWorkers.contains(cameraName)) {
         FFmpegWorker* worker = m_fullscreenWorkers.take(cameraName);
-        QThread* thread = m_fullscreenThreads.take(cameraName);
+        thread = m_fullscreenThreads.take(cameraName);
         stopWorkerThreadAsync(worker, thread);
     }
 
     if (m_fullscreenQueues.contains(cameraName)) {
         FrameQueue* q = m_fullscreenQueues.take(cameraName);
-        if (q) {
-            q->setParent(nullptr);
-            QTimer::singleShot(200, q, &QObject::deleteLater);
-        }
+        retireFrameQueue(q, thread, this);
     }
 }
 
@@ -407,37 +452,38 @@ void FrigateStreamManager::stopStream(const QString& cameraName)
 {
     stopFullscreenInternal(cameraName);
 
+    QThread* workerThread = nullptr;
     if (m_workers.contains(cameraName)) {
         FFmpegWorker* worker = m_workers.take(cameraName);
-        QThread* thread = m_threads.take(cameraName);
-        stopWorkerThreadAsync(worker, thread);
+        workerThread = m_threads.take(cameraName);
+        stopWorkerThreadAsync(worker, workerThread);
     }
 
     if (m_queues.contains(cameraName)) {
         FrameQueue* q = m_queues.take(cameraName);
-        if (q) {
-            q->setParent(nullptr);
-            QTimer::singleShot(200, q, &QObject::deleteLater);
-        }
+        retireFrameQueue(q, workerThread, this);
     }
 
-    m_statResolution.remove(cameraName);
-    m_statFps.remove(cameraName);
-    m_statBitrate.remove(cameraName);
-    m_statCodec.remove(cameraName);
+    for (bool fullscreen : { false, true }) {
+        const QString key = statsKey(cameraName, fullscreen);
+        m_statResolution.remove(key);
+        m_statFps.remove(key);
+        m_statBitrate.remove(key);
+        m_statCodec.remove(key);
+        m_statHwDevice.remove(key);
+        m_statUsingHw.remove(key);
+    }
 
+    QThread* playbackThread = nullptr;
     if (m_playbackWorkers.contains(cameraName)) {
         FFmpegWorker* worker = m_playbackWorkers.take(cameraName);
-        QThread* thread = m_playbackThreads.take(cameraName);
-        stopWorkerThreadAsync(worker, thread);
+        playbackThread = m_playbackThreads.take(cameraName);
+        stopWorkerThreadAsync(worker, playbackThread);
     }
 
     if (m_playbackQueues.contains(cameraName)) {
         FrameQueue* q = m_playbackQueues.take(cameraName);
-        if (q) {
-            q->setParent(nullptr);
-            QTimer::singleShot(200, q, &QObject::deleteLater);
-        }
+        retireFrameQueue(q, playbackThread, this);
     }
 }
 
@@ -482,24 +528,14 @@ void FrigateStreamManager::stopAllStreamsAndWait(int timeoutMs)
     harvest(m_fullscreenWorkers, m_fullscreenThreads);
     harvest(m_playbackWorkers, m_playbackThreads);
 
-    auto dropQueues = [](QHash<QString, FrameQueue*>& qs) {
-        for (FrameQueue* q : qs) {
-            if (!q)
-                continue;
-            q->setParent(nullptr);
-            q->deleteLater();
-        }
-        qs.clear();
-    };
-    dropQueues(m_queues);
-    dropQueues(m_fullscreenQueues);
-    dropQueues(m_playbackQueues);
     m_fullscreenFrameNotified.clear();
     m_fullscreenIsTrueMain.clear();
     m_statResolution.clear();
     m_statFps.clear();
     m_statBitrate.clear();
     m_statCodec.clear();
+    m_statHwDevice.clear();
+    m_statUsingHw.clear();
 
     for (FFmpegWorker* w : workers) {
         if (!w)
@@ -520,10 +556,29 @@ void FrigateStreamManager::stopAllStreamsAndWait(int timeoutMs)
         const int left = timeoutMs - int(QDateTime::currentMSecsSinceEpoch() - startMs);
         const unsigned long waitMs = left > 0 ? unsigned(left) : 1u;
         if (!t->wait(waitMs)) {
-            t->terminate();
-            t->wait(300);
+            qWarning() << "[FrigateStreamManager] Decode thread still running after"
+                       << waitMs << "ms; allowing 1000ms more to exit";
+            if (!t->wait(1000)) {
+                qWarning() << "[FrigateStreamManager] Terminating stuck decode thread";
+                t->terminate();
+                t->wait(300);
+            }
         }
     }
+
+    // Workers have stopped; queues can no longer receive frames.
+    auto dropQueues = [](QHash<QString, FrameQueue*>& qs) {
+        for (FrameQueue* q : qs) {
+            if (!q)
+                continue;
+            q->setParent(nullptr);
+            q->deleteLater();
+        }
+        qs.clear();
+    };
+    dropQueues(m_queues);
+    dropQueues(m_fullscreenQueues);
+    dropQueues(m_playbackQueues);
 }
 
 void FrigateStreamManager::restartStream(const QString& cameraName)
@@ -544,22 +599,32 @@ QObject* FrigateStreamManager::getPlaybackWorker(const QString& cameraName)
     return nullptr;
 }
 
-QString FrigateStreamManager::cameraResolution(const QString& cameraName) const
+QString FrigateStreamManager::cameraResolution(const QString& cameraName, bool fullscreen) const
 {
-    return m_statResolution.value(cameraName);
+    return m_statResolution.value(statsKey(cameraName, fullscreen));
 }
 
-double FrigateStreamManager::cameraFps(const QString& cameraName) const
+double FrigateStreamManager::cameraFps(const QString& cameraName, bool fullscreen) const
 {
-    return m_statFps.value(cameraName, 0.0);
+    return m_statFps.value(statsKey(cameraName, fullscreen), 0.0);
 }
 
-int FrigateStreamManager::cameraBitrateKbps(const QString& cameraName) const
+int FrigateStreamManager::cameraBitrateKbps(const QString& cameraName, bool fullscreen) const
 {
-    return m_statBitrate.value(cameraName, 0);
+    return m_statBitrate.value(statsKey(cameraName, fullscreen), 0);
 }
 
-QString FrigateStreamManager::cameraCodec(const QString& cameraName) const
+QString FrigateStreamManager::cameraCodec(const QString& cameraName, bool fullscreen) const
 {
-    return m_statCodec.value(cameraName);
+    return m_statCodec.value(statsKey(cameraName, fullscreen));
+}
+
+QString FrigateStreamManager::cameraHwDevice(const QString& cameraName, bool fullscreen) const
+{
+    return m_statHwDevice.value(statsKey(cameraName, fullscreen));
+}
+
+bool FrigateStreamManager::cameraUsingHw(const QString& cameraName, bool fullscreen) const
+{
+    return m_statUsingHw.value(statsKey(cameraName, fullscreen), false);
 }

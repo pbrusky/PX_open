@@ -19,6 +19,15 @@ from config import (
     FRIGATE_SERVICE_NAME
 )
 
+# Version is shared by config.py (live API → config.json → default).
+# Keep this defensive so older deployed config.py files still work.
+try:
+    from config import FRIGATE_VERSION as _shared_frigate_version
+except Exception:
+    _shared_frigate_version = None
+
+from config_sync import sync_config
+
 # ---------------------------------------------------------
 # UTILITIES
 # ---------------------------------------------------------
@@ -47,6 +56,11 @@ def save_yaml(path, data):
     try:
         with open(path, "w", encoding="utf-8") as f:
             yaml.safe_dump(data, f, default_flow_style=False, sort_keys=False)
+        if os.path.abspath(str(path)) == os.path.abspath(str(FRIGATE_CONFIG_PATH)):
+            ok, err = sync_config()
+            if not ok:
+                print("[camera_manager] config sync failed:", err)
+                return False
         return True
     except Exception as e:
         print("[camera_manager] save_yaml ERROR:", e)
@@ -175,7 +189,7 @@ def _ensure_frigate_base(cfg):
     cfg.setdefault("record", {"enabled": False})
     cfg.setdefault("snapshots", {"enabled": False})
     cfg.setdefault("cameras", {})
-    cfg.setdefault("version", "0.17-0")
+    cfg.setdefault("version", _shared_frigate_version or "0.18.3")
     return cfg
 
 def ensure_camera_in_frigate(cam_id, rtsp_url, record=True):

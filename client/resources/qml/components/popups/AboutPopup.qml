@@ -8,6 +8,7 @@ Item {
     objectName: "AboutPopup"
 
     property var mainWindow
+    property var popupManager
     signal closeRequested()
 
     // Label vs value colors
@@ -157,8 +158,7 @@ Item {
 
             InfoRow {
                 label: "Hardware Decoding:"
-                value: AboutInfo.hardwareDecoding ? "Enabled" : "Disabled"
-                valueTextColor: AboutInfo.hardwareDecoding ? "#81C784" : "#FF8A80"
+                value: "Automatic (software fallback)"
             }
 
             InfoRow {
@@ -195,29 +195,67 @@ Item {
             }
         }
 
-        Button {
-            id: closeButton
-            text: "Close"
+        Row {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 20
+            spacing: 12
 
-            background: Rectangle {
-                color: "#333333"
-                radius: 6
-                implicitWidth: 100
-                implicitHeight: 36
+            Button {
+                id: shortcutsButton
+                text: "Keyboard Shortcuts"
+
+                background: Rectangle {
+                    color: shortcutsButton.hovered ? "#404060" : "#333333"
+                    radius: 6
+                    implicitWidth: 170
+                    implicitHeight: 36
+                    border.color: "#666666"
+                    border.width: 1
+                }
+
+                contentItem: Text {
+                    text: shortcutsButton.text
+                    color: "white"
+                    font.pixelSize: 14
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+
+                onClicked: {
+                    if (aboutPopup.popupManager) {
+                        aboutPopup.popupManager.openPopup(
+                            "qrc:/app/resources/qml/components/popups/ShortcutHelpPopup.qml",
+                            {})
+                    } else {
+                        aboutPopup.closeRequested()
+                    }
+                }
             }
 
-            contentItem: Text {
-                text: closeButton.text
-                color: "white"
-                font.pixelSize: 16
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-            }
+            Button {
+                id: closeButton
+                text: "Close"
 
-            onClicked: aboutPopup.closeRequested()
+                background: Rectangle {
+                    color: closeButton.hovered ? "#404060" : "#333333"
+                    radius: 6
+                    implicitWidth: 100
+                    implicitHeight: 36
+                    border.color: "#666666"
+                    border.width: 1
+                }
+
+                contentItem: Text {
+                    text: closeButton.text
+                    color: "white"
+                    font.pixelSize: 14
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+
+                onClicked: aboutPopup.closeRequested()
+            }
         }
     }
 }

@@ -1,6 +1,7 @@
-﻿import QtQuick 2.15
+import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Dialogs
+import "qrc:/app/resources/qml/components"
 import "qrc:/app/resources/qml/components/timeline"
 
 Rectangle {
@@ -11,6 +12,8 @@ Rectangle {
     property bool allowAutoReveal: false
     property bool pointerInside: false
     property bool calendarOpen: false
+    property bool timelineLoading: false
+    property bool refreshing: false
     property real minMotion: 15
 
     property real dataStartTs: 0
@@ -28,10 +31,12 @@ Rectangle {
     property bool _pendingHoverValue: false
     property bool _activated: false
     property bool _backendDrivesPlayhead: false
+    property bool followLive: true
     readonly property int maxMotionPoints: 800
 
     signal seekRequested(real timestampMs)
     signal hoverActiveChanged(bool active)
+    signal refreshRequested()
 
     property real exportStartMs: -1
     property real exportEndMs: -1
@@ -105,10 +110,10 @@ Rectangle {
 
     height: collapsed ? 4 : 150
     visible: true
-    color: collapsed ? "#00000000" : "#0E0E0E"
-    border.color: collapsed ? "transparent" : "#333333"
+    color: collapsed ? "#00000000" : NxStyle.panel
+    border.color: collapsed ? "transparent" : NxStyle.border
     border.width: collapsed ? 0 : 1
-    radius: collapsed ? 0 : 6
+    radius: collapsed ? 0 : NxStyle.radius
     z: 10
     clip: false
 
@@ -136,6 +141,51 @@ Rectangle {
         playheadTsMs = next
     }
 
+    function followCurrentTime() {
+        if (!followLive || isPlayback || _fixedDayMode || _viewLock)
+            return
+        if (!(viewEndTs > viewStartTs))
+            return
+
+        var nowSec = Date.now() / 1000
+        var de = dataEndBound()
+        if (dataEndTs > dataStartTs && de < nowSec) {
+            dataEndTs = nowSec
+            de = nowSec
+        }
+        if (de < nowSec)
+            return
+
+        var span = viewEndTs - viewStartTs
+        if (!(span > 0) || span > maxViewSpan)
+            span = Math.min(defaultViewSpan, de - dataStartBound())
+        if (span < minViewSpan)
+            span = minViewSpan
+        if (span > maxViewSpan)
+            span = maxViewSpan
+
+        var ds = dataStartBound()
+        var end = Math.min(de, nowSec)
+        var start = end - span
+        if (start < ds)
+            start = ds
+        if (end - start < minViewSpan) {
+            start = Math.max(ds, end - minViewSpan)
+            end = start + minViewSpan
+            if (end > de)
+                end = de
+        }
+        if (!(end > start))
+            return
+
+        _viewLock = true
+        if (Math.abs(viewStartTs - start) > 0.05)
+            viewStartTs = start
+        if (Math.abs(viewEndTs - end) > 0.05)
+            viewEndTs = end
+        _viewLock = false
+    }
+
     function exportSpanLabel() {
         if (!(exportEndMs > exportStartMs))
             return ""
@@ -151,6 +201,21 @@ Rectangle {
         exportStartMs = -1
         exportEndMs = -1
         refreshExportUiOpen()
+    }
+
+    function requestRecordingsRefresh() {
+        if (!frigateRef)
+            return
+        var id = (cameraId && cameraId.length) ? cameraId : cameraName
+        if (!id || !id.length)
+            return
+        timelineLoading = true
+        refreshing = true
+        var nowSec = Math.floor(Date.now() / 1000)
+        if (typeof frigateRef.loadRecordingsRange === "function")
+            frigateRef.loadRecordingsRange(id, nowSec - 6 * 3600, nowSec)
+        else if (typeof frigateRef.loadRecordings === "function")
+            frigateRef.loadRecordings(id)
     }
 
     function cancelExport() {
@@ -209,8 +274,10 @@ Rectangle {
         repeat: true
         onTriggered: {
             currentTimeMs = Date.now()
-            if (!isPlayback)
+            if (!isPlayback) {
                 updatePlayhead()
+                followCurrentTime()
+            }
         }
     }
 
@@ -226,6 +293,20 @@ Rectangle {
             if (Math.abs(next - playbackPositionMs) > 1) {
                 playbackPositionMs = next
                 updatePlayhead()
+            }
+        }
+    }
+
+    // Safety net: a superseded or failed day request can leave the loading
+    // banner up indefinitely. Always clear it after a bounded wait.
+    Timer {
+        id: dayLoadWatchdog
+        interval: 90000
+        repeat: false
+        onTriggered: {
+            if (timelineLoading) {
+                timelineLoading = false
+                refreshing = false
             }
         }
     }
@@ -282,7 +363,30 @@ Rectangle {
         function onRecordingsLoaded(id, segments) {
             if (id !== cameraId && id !== cameraName)
                 return
-            recordings = segments || []
+            var list = segments || []
+
+            // Live and day views share one backend. Ignore data belonging to
+            // the other mode so a late response cannot erase the current view.
+            if (_fixedDayMode && list.length > 0) {
+                var overlaps = false
+                for (var i = 0; i < list.length; i++) {
+                    var s = Number(list[i].start)
+                    var e = Number(list[i].end)
+                    if (e > viewStartTs && s < viewEndTs) {
+                        overlaps = true
+                        break
+                    }
+                }
+                if (!overlaps)
+                    return
+            } else if (!_fixedDayMode && list.length > 0) {
+                var lastEnd = Number(list[list.length - 1].end)
+                if (lastEnd < Date.now() / 1000 - 6 * 3600)
+                    return
+            }
+
+            timelineLoading = false
+            recordings = list
             if (recordings.length > 0) {
                 startTs = Number(recordings[0].start)
                 endTs = Number(recordings[recordings.length - 1].end)
@@ -290,7 +394,29 @@ Rectangle {
                     setDataRange(startTs, endTs)
                 else
                     clampView()
+            } else if (_fixedDayMode) {
+                // No recordings for the chosen day: keep the day view empty.
+                recordings = []
+            } else {
+                // Don't leave stale bounds behind when a camera has no data.
+                startTs = 0
+                endTs = 0
+                dataStartTs = 0
+                dataEndTs = 0
+                applyDefaultView()
             }
+        }
+
+        function onRecordingsRefreshFinished(id) {
+            if (id !== cameraId && id !== cameraName)
+                return
+            refreshing = false
+            // A stale live response must not clear a pending day load. The
+            // day's own recordingsLoaded (or the watchdog) clears the banner.
+            if (_fixedDayMode && timelineLoading)
+                return
+            dayLoadWatchdog.stop()
+            timelineLoading = false
         }
 
         function onEventsLoaded(id, list) {
@@ -314,7 +440,7 @@ Rectangle {
         function onPlaybackPositionChanged(id, posMs) {
             if (id !== cameraId && id !== cameraName)
                 return
-            _backendDrivesPlayhead = true
+            _backendDrivesPlayhead = false
             if (Math.abs(posMs - playbackPositionMs) > 1) {
                 playbackPositionMs = posMs
                 updatePlayhead()
@@ -392,8 +518,10 @@ Rectangle {
     onIsPlaybackChanged: {
         if (!isPlayback) {
             _backendDrivesPlayhead = false
+            followLive = true
             updatePlayhead()
         } else {
+            followLive = false
             activate()
         }
     }
@@ -559,6 +687,7 @@ Rectangle {
     function zoomAt(cursorX, factor) {
         if (_viewLock)
             return
+        followLive = false
         var s = effectiveStartTs()
         var e = effectiveEndTs()
         var w = mapWidth()
@@ -577,6 +706,7 @@ Rectangle {
     function panByPixels(dx) {
         if (_viewLock)
             return
+        followLive = false
         var s = effectiveStartTs()
         var e = effectiveEndTs()
         var w = mapWidth()
@@ -592,6 +722,7 @@ Rectangle {
         if (_viewLock)
             return
         _fixedDayMode = false
+        followLive = true
         _viewLock = true
 
         var nowSec = Date.now() / 1000
@@ -689,6 +820,10 @@ Rectangle {
         var dayStart = new Date(y, m - 1, d, 0, 0, 0).getTime() / 1000
         var dayEnd = dayStart + 86400
         _fixedDayMode = true
+        followLive = false
+        timelineLoading = true
+        refreshing = true
+        dayLoadWatchdog.restart()
         if (dayStart < dataStartBound())
             dataStartTs = dayStart
         if (dayEnd > dataEndBound())
@@ -701,7 +836,9 @@ Rectangle {
 
         var id = cameraId !== "" ? cameraId : cameraName
         if (frigateRef && id !== "") {
-            if (typeof frigateRef.loadRecordingsRange === "function")
+            if (typeof frigateRef.loadRecordingsForDay === "function")
+                frigateRef.loadRecordingsForDay(id, Math.floor(dayStart), Math.floor(dayEnd))
+            else if (typeof frigateRef.loadRecordingsRange === "function")
                 frigateRef.loadRecordingsRange(id, Math.floor(dayStart), Math.floor(dayEnd))
             if (typeof frigateRef.loadEventsRange === "function")
                 frigateRef.loadEventsRange(id, Math.floor(dayStart), Math.floor(dayEnd))
@@ -712,6 +849,18 @@ Rectangle {
 
     Component.onCompleted: {
         Qt.callLater(updatePlayhead)
+    }
+
+    Text {
+        anchors.top: parent.top
+        anchors.topMargin: 4
+        anchors.horizontalCenter: parent.horizontalCenter
+        z: 100
+        visible: !collapsed && timelineLoading
+        text: "Timeline loading"
+        color: NxStyle.text
+        font.pixelSize: 12
+        font.bold: true
     }
 
     TimelineStatusBar {
@@ -773,6 +922,7 @@ Rectangle {
         onSeekRequested: function(tsMs) {
             timeline.seekRequested(tsMs)
         }
+        onRefreshRequested: timeline.requestRecordingsRefresh()
         onHoverTimeChanged: function(tsMs) {
             timeline.hoverTsMs = tsMs
             cursorLine.visible = tsMs > 0

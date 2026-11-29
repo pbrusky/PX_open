@@ -65,7 +65,7 @@ Item {
             return true
         if (timelineLoader.item.exportBusy)
             return true
-        if (timelineLoader.item.exportConfirm && timelineLoader.item.exportConfirm.visible)
+        if (timelineLoader.item.exportConfirm && timelineLoader.item.exportConfirm.item && timelineLoader.item.exportConfirm.item.visible)
             return true
         if (timelineLoader.item.exportEndMs > timelineLoader.item.exportStartMs)
             return true
@@ -108,6 +108,16 @@ Item {
             if (hasFrame && root.isPlayback && !root.playbackReady)
                 root.markPlaybackReady()
         }
+    }
+
+    // Show the actual recorded frame while the video range is being prepared.
+    Image {
+        id: playbackSnapshot
+        anchors.fill: parent
+        z: 3
+        fillMode: Image.PreserveAspectFit
+        cache: false
+        visible: root.isPlayback && !root.playbackReady && source.toString().length > 0
     }
 
     Connections {
@@ -163,8 +173,10 @@ Item {
                 return
             if (root._returningLive)
                 return
-            if (root.isPlayback && root.playbackReady)
+            if (root.isPlayback && root.playbackReady) {
+                root.returnToLive()
                 return
+            }
             if (root.isPlayback && !root.playbackReady) {
                 root.isPlayback = false
                 root.playbackReady = false
@@ -217,7 +229,9 @@ Item {
                 stop()
                 return
             }
-            if (ticks > 200) {
+            // VOD segments can be slow to prepare on remote hosts; allow
+            // enough time for the first clip to download before giving up.
+            if (ticks > 1200) {
                 stop()
                 root.isPlayback = false
                 root.playbackReady = false
@@ -291,6 +305,34 @@ Item {
         anchors.fill: parent
         focus: true
         z: 20
+        Keys.onPressed: function(event) {
+            if (event.key === Qt.Key_F && root.closeEnabled) {
+                root.tryExit()
+                event.accepted = true
+                return
+            }
+            if (event.key === Qt.Key_L) {
+                root.returnToLive()
+                event.accepted = true
+                return
+            }
+            if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
+                if (!frigateRef)
+                    return
+                var id = root.cameraId !== "" ? root.cameraId : root.cameraName
+                var pos = 0
+                if (typeof frigateRef.currentPosition === "function")
+                    pos = Number(frigateRef.currentPosition(id)) || 0
+                if (pos <= 0)
+                    pos = Date.now()
+                var target = pos + (event.key === Qt.Key_Left ? -10 : 10) * 1000
+                if (target < 0)
+                    target = 0
+                root.seekArmed = true
+                root.onTimelineSeek(target)
+                event.accepted = true
+            }
+        }
         Keys.onReleased: function(event) {
             if (event.key === Qt.Key_Escape && root.closeEnabled) {
                 root.tryExit()
@@ -320,6 +362,7 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         cameraName: root.cameraName
+        frigateRef: root.frigateRef
         isPlayback: root.isPlayback
         playbackReady: root.playbackReady
         mainReady: liveLayers.mainReady
@@ -392,11 +435,13 @@ Item {
     function markPlaybackReady() {
         if (root.playbackReady)
             return
-        if (root._activeSeekGen < 0 || root._seekGen !== root._activeSeekGen)
+        if (root._activeSeekGen < 0 || root._seekGen !== root._activeSeekGen) {
             return
+        }
 
         root.playbackReady = true
         root.loadSecs = 0
+        playbackSnapshot.source = ""
         forcePlaybackTimer.stop()
 
         var id = root.cameraId !== "" ? root.cameraId : root.cameraName
@@ -409,6 +454,8 @@ Item {
                     frigateRef.stopFullscreenStream(id)
             })
         }
+        if (!root.timelinePointerInside)
+            timelineHideTimer.restart()
     }
 
     function tryExit() {
@@ -427,13 +474,50 @@ Item {
         if (!timelineLoader.item)
             return
         var id = root.cameraId !== "" ? root.cameraId : root.cameraName
+        timelineLoader.item.recordings = []
+        timelineLoader.item.events = []
+        timelineLoader.item.motionPoints = []
+        if (timelineLoader.item.recordingDays !== undefined) timelineLoader.item.recordingDays = []
+        timelineLoader.item.startTs = 0
+        timelineLoader.item.endTs = 0
+        timelineLoader.item.dataStartTs = 0
+        timelineLoader.item.dataEndTs = 0
+        timelineLoader.item.viewStartTs = 0
+        timelineLoader.item.viewEndTs = 0
+        timelineLoader.item._viewLock = false
+        timelineLoader.item._fixedDayMode = false
+        timelineLoader.item.hoverTsMs = -1
+        if (!root.isPlayback)
+            timelineLoader.item.playbackPositionMs = 0
         timelineLoader.item.cameraId = id
         timelineLoader.item.cameraName = root.cameraName
         timelineLoader.item.frigateRef = root.frigateRef
         timelineLoader.item.allowAutoReveal = true
-        timelineLoader.item.collapsed = true
+        timelineLoader.item.collapsed = false
         timelineLoader.item.isPlayback = root.isPlayback
+        timelineLoader.item.followLive = !root.isPlayback
         root.timelinePointerInside = false
+        if (timelineLoader.item) {
+            timelineLoader.item.exportBusy = false
+            timelineLoader.item.exportStartMs = -1
+            timelineLoader.item.exportEndMs = -1
+            timelineLoader.item.exportUiOpen = false
+            if (typeof timelineLoader.item.clearExportRange === "function")
+                timelineLoader.item.clearExportRange()
+            if (timelineLoader.item.exportConfirm && timelineLoader.item.exportConfirm.item) {
+                timelineLoader.item.exportConfirm.item.visible = false
+                if (typeof timelineLoader.item.exportConfirm.item.close === "function")
+                    timelineLoader.item.exportConfirm.item.close()
+            }
+            if (timelineLoader.item.exportConfirm)
+                timelineLoader.item.exportConfirm.active = false
+            Qt.callLater(function() {
+                if (!timelineLoader.item)
+                    return
+                timelineLoader.item.refreshExportUiOpen()
+                timelineHideTimer.restart()
+            })
+        }
     }
 
     function applyRecordings(segments) {
@@ -441,8 +525,10 @@ Item {
             return
         timelineLoader.item.recordings = segments
         if (segments && segments.length > 0) {
-            timelineLoader.item.startTs = segments[0].start
-            timelineLoader.item.endTs = segments[segments.length - 1].end
+            timelineLoader.item.startTs = Number(segments[0].start)
+            timelineLoader.item.endTs = Number(segments[segments.length - 1].end)
+            if (typeof timelineLoader.item.setDataRange === "function")
+                timelineLoader.item.setDataRange(timelineLoader.item.startTs, timelineLoader.item.endTs)
         }
     }
 
@@ -455,6 +541,12 @@ Item {
             timelineLoader.item.motionPoints = points || []
     }
 
+    function applyEvents(list) {
+        if (!timelineLoader.item)
+            return
+        timelineLoader.item.events = list || []
+    }
+
     function onTimelineSeek(tsMs) {
         if (!frigateRef)
             return
@@ -464,12 +556,17 @@ Item {
             return
 
         var wall = Date.now()
-        if (Math.abs(tsMs - root._lastSeekTs) < 200 && (wall - root._lastSeekWall) < 300)
+        if (Math.abs(tsMs - root._lastSeekTs) < 50 && (wall - root._lastSeekWall) < 100)
             return
         root._lastSeekTs = tsMs
         root._lastSeekWall = wall
 
         var id = root.cameraId !== "" ? root.cameraId : root.cameraName
+
+        // Frigate's snapshot endpoint only accepts exact segment start times,
+        // so an arbitrary seek timestamp often 404s. The recorded frame shows
+        // up as soon as the clip worker starts; no preview request is needed.
+        playbackSnapshot.source = ""
 
         root._seekGen++
         root._activeSeekGen = -1
@@ -501,6 +598,7 @@ Item {
         if (timelineLoader.item) {
             timelineLoader.item.isPlayback = true
             timelineLoader.item.playbackPositionMs = tsMs
+            timelineLoader.item.followLive = false
         }
     }
 
@@ -518,6 +616,7 @@ Item {
         root.playbackReady = false
         root.loadSecs = 0
         root._activeSeekGen = -1
+        playbackSnapshot.source = ""
         forcePlaybackTimer.stop()
 
         playbackVideo.queue = null
@@ -527,6 +626,9 @@ Item {
         if (timelineLoader.item) {
             timelineLoader.item.isPlayback = false
             timelineLoader.item.playbackPositionMs = 0
+            timelineLoader.item.followLive = true
+            if (typeof timelineLoader.item.applyDefaultView === "function")
+                timelineLoader.item.applyDefaultView()
         }
 
         if (frigateRef && typeof frigateRef.switchToLive === "function")
@@ -547,13 +649,18 @@ Item {
         })
     }
 
-    // Recordings + motion ticks. Events only via Events panel when open.
+    // Recordings, event ticks, and motion ticks share FrigateTimeline's caches.
     function loadTimelineData() {
         if (!frigateRef)
             return
         var id = root.cameraId !== "" ? root.cameraId : root.cameraName
         if (id === "")
             return
+
+        if (timelineLoader.item) {
+            timelineLoader.item.timelineLoading = true
+            timelineLoader.item.refreshing = true
+        }
 
         if (typeof frigateRef.getRecordingsForCamera === "function") {
             var cached = frigateRef.getRecordingsForCamera(id)
@@ -568,13 +675,26 @@ Item {
                 applyMotion(mot)
         }
 
+        // Reuse event ticks already loaded by the camera-grid timeline.
+        if (typeof frigateRef.getEventsForCamera === "function")
+            applyEvents(frigateRef.getEventsForCamera(id))
+
         if (typeof frigateRef.loadRecordings === "function")
             frigateRef.loadRecordings(id)
         if (typeof frigateRef.loadRecordingDays === "function")
             frigateRef.loadRecordingDays(id)
 
+        // Playback shows real recorded data, so ask for a fresh range instead
+        // of relying on a possibly stale disk cache.
+        if (typeof frigateRef.loadRecordingsRange === "function") {
+            var nowSec = Math.floor(Date.now() / 1000)
+            frigateRef.loadRecordingsRange(id, nowSec - 6 * 3600, nowSec)
+        }
+
         if (typeof frigateRef.loadMotionActivity === "function")
             frigateRef.loadMotionActivity(id)
+        if (typeof frigateRef.loadEvents === "function")
+            frigateRef.loadEvents(id)
 
         recordingsPollTimer.tries = 0
         recordingsPollTimer.start()
@@ -596,13 +716,14 @@ Item {
         isPlayback = false
         playbackReady = false
         loadSecs = 0
+        playbackSnapshot.source = ""
         timelinePointerInside = false
         _returningLive = false
         _seekGen = 0
         _activeSeekGen = -1
         _lastSeekTs = -1
         trueMain = false
-        seekArmed = false
+        seekArmed = true
         visible = true
         forceActiveFocus()
         closeArmTimer.restart()
@@ -611,6 +732,11 @@ Item {
         var id = root.cameraId !== "" ? root.cameraId : root.cameraName
         var pending = root.pendingSeekMs
         root.pendingSeekMs = -1
+
+        // Start generating this hour's VOD playlist while the user is still
+        // looking at the timeline, so the first recorded click is ~1s.
+        if (frigateRef && id !== "" && typeof frigateRef.warmRecordings === "function")
+            frigateRef.warmRecordings(id, pending > 0 ? pending : Date.now())
 
         liveLayers.cameraId = root.cameraId
         liveLayers.cameraName = root.cameraName
@@ -674,7 +800,7 @@ Item {
         loadTimelineData()
 
         Qt.callLater(function() {
-            seekArmTimer.restart()
+            seekArmed = true
         })
     }
 
@@ -705,6 +831,7 @@ Item {
         isPlayback = false
         playbackReady = false
         loadSecs = 0
+        playbackSnapshot.source = ""
         timelinePointerInside = false
         _returningLive = false
         _seekGen = 0

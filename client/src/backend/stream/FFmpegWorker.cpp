@@ -1,14 +1,11 @@
 #include "FFmpegWorker.h"
 #include "FrameQueue.h"
+#include "LogService.h"
 
 #include <QDateTime>
-#include <QDebug>
 #include <QFileInfo>
 #include <QThread>
-
-#ifdef Q_OS_WIN
-#include <libavutil/hwcontext_d3d11va.h>
-#endif
+#include <QUrl>
 
 extern "C" {
 #include <libavutil/error.h>
@@ -20,6 +17,27 @@ extern "C" {
 #include <libavutil/hwcontext.h>
 }
 
+void FFmpegWorker::logDecode(const QString& message) const
+{
+    LogService::instance()->write(
+        QStringLiteral("DECODE"),
+        m_cameraName.isEmpty() ? message : QStringLiteral("[%1] %2").arg(m_cameraName, message));
+}
+
+void FFmpegWorker::logStream(const QString& message) const
+{
+    LogService::instance()->write(
+        QStringLiteral("STREAM"),
+        m_cameraName.isEmpty() ? message : QStringLiteral("[%1] %2").arg(m_cameraName, message));
+}
+
+void FFmpegWorker::logStats(const QString& message) const
+{
+    LogService::instance()->write(
+        QStringLiteral("STATS"),
+        m_cameraName.isEmpty() ? message : QStringLiteral("[%1] %2").arg(m_cameraName, message));
+}
+
 FFmpegWorker::FFmpegWorker(QObject* parent)
     : QObject(parent)
 {
@@ -28,6 +46,21 @@ FFmpegWorker::FFmpegWorker(QObject* parent)
         avformat_network_init();
         ffmpegInit = true;
     }
+
+    const auto safeUrl = [this]() {
+        return QUrl(m_url).toString(QUrl::RemoveUserInfo | QUrl::RemoveQuery);
+    };
+
+    connect(this, &FFmpegWorker::openInputOk, this,
+            [this, safeUrl]() { logStream(QStringLiteral("Input opened: ") + safeUrl()); });
+    connect(this, &FFmpegWorker::openInputFailed, this,
+            [this, safeUrl](const QString& reason) {
+        logStream(QStringLiteral("Open failed (%1): %2").arg(reason, safeUrl()));
+    });
+    connect(this, &FFmpegWorker::streamStarted, this,
+            [this, safeUrl]() { logStream(QStringLiteral("Stream started: ") + safeUrl()); });
+    connect(this, &FFmpegWorker::streamStopped, this,
+            [this, safeUrl]() { logStream(QStringLiteral("Stream stopped: ") + safeUrl()); });
 }
 
 FFmpegWorker::~FFmpegWorker()
@@ -48,12 +81,27 @@ void FFmpegWorker::setTestMode(bool enabled)
 
 void FFmpegWorker::setFrameQueue(FrameQueue* queue)
 {
-    m_queue = queue;
+    m_queue.store(queue);
 }
 
 void FFmpegWorker::setHighQuality(bool enabled)
 {
     m_highQuality = enabled;
+}
+
+void FFmpegWorker::setCameraName(const QString& name)
+{
+    m_cameraName = name;
+}
+
+void FFmpegWorker::setEmitRgb(bool enabled)
+{
+    m_emitRgb = enabled;
+}
+
+void FFmpegWorker::setStartOffsetSec(qint64 sec)
+{
+    m_startOffsetSec = sec > 0 ? sec : 0;
 }
 
 void FFmpegWorker::clearHw()
@@ -63,66 +111,114 @@ void FFmpegWorker::clearHw()
         m_hwDeviceCtx = nullptr;
     }
     m_hwPixFmt = AV_PIX_FMT_NONE;
-    m_usingHw = false;
+    setUsingHw(false);
+    if (!m_hwDeviceName.isEmpty()) {
+        m_hwDeviceName.clear();
+        emit hwDeviceChanged(QString());
+    }
+}
+
+QVector<FFmpegWorker::HwCandidate> FFmpegWorker::hwCandidates()
+{
+#ifdef Q_OS_WIN
+    // Microsoft APIs first: they are implemented by Intel, AMD and NVIDIA
+    // drivers alike. Vendor-specific paths follow, then Vulkan as a last HW
+    // resort. Every candidate that fails is skipped; software is last overall.
+    return {
+        { AV_HWDEVICE_TYPE_D3D12VA, AV_PIX_FMT_D3D12,     "D3D12VA" },
+        { AV_HWDEVICE_TYPE_D3D11VA, AV_PIX_FMT_D3D11,     "D3D11VA" },
+        { AV_HWDEVICE_TYPE_DXVA2,   AV_PIX_FMT_DXVA2_VLD, "DXVA2" },
+        { AV_HWDEVICE_TYPE_CUDA,    AV_PIX_FMT_CUDA,      "CUDA/NVDEC" },
+        { AV_HWDEVICE_TYPE_QSV,     AV_PIX_FMT_QSV,       "QSV" },
+        { AV_HWDEVICE_TYPE_VULKAN,  AV_PIX_FMT_VULKAN,    "Vulkan" },
+    };
+#else
+    return {
+        { AV_HWDEVICE_TYPE_VAAPI,  AV_PIX_FMT_VAAPI,  "VAAPI" },
+        { AV_HWDEVICE_TYPE_CUDA,   AV_PIX_FMT_CUDA,   "CUDA/NVDEC" },
+        { AV_HWDEVICE_TYPE_VULKAN, AV_PIX_FMT_VULKAN, "Vulkan" },
+    };
+#endif
+}
+
+void FFmpegWorker::configureCodecContext(AVCodecContext* ctx, bool highQuality)
+{
+    if (highQuality) {
+        ctx->thread_count = 4;
+        ctx->flags |= AV_CODEC_FLAG_LOW_DELAY;
+    } else {
+        ctx->flags |= AV_CODEC_FLAG_LOW_DELAY;
+        ctx->flags2 |= AV_CODEC_FLAG2_FAST;
+        ctx->thread_count = 2;
+    }
 }
 
 enum AVPixelFormat FFmpegWorker::getHwFormat(AVCodecContext* ctx, const enum AVPixelFormat* pix_fmts)
 {
     FFmpegWorker* self = static_cast<FFmpegWorker*>(ctx->opaque);
+    if (!self)
+        return avcodec_default_get_format(ctx, pix_fmts);
 
-    if (self) {
-        for (const enum AVPixelFormat* p = pix_fmts; *p != AV_PIX_FMT_NONE; p++) {
-            if (*p == self->m_hwPixFmt) {
-                self->m_usingHw = true;
+    // Prefer the device selected in openCodec().
+    for (const enum AVPixelFormat* p = pix_fmts; *p != AV_PIX_FMT_NONE; ++p) {
+        if (*p == self->m_hwPixFmt) {
+            self->setUsingHw(true);
+            return *p;
+        }
+    }
+
+    // Otherwise accept any other hardware format this decoder offers and
+    // switch the context to the matching device.
+    for (const HwCandidate& candidate : hwCandidates()) {
+        if (candidate.pixFmt == self->m_hwPixFmt)
+            continue;
+        for (const enum AVPixelFormat* p = pix_fmts; *p != AV_PIX_FMT_NONE; ++p) {
+            if (*p == candidate.pixFmt && self->initHwDevice(ctx, candidate)) {
+                self->setUsingHw(true);
                 return *p;
             }
         }
-
-        // This camera/codec/profile may not support hardware acceleration even
-        // though the GPU device itself was created. Keep decoding in software
-        // instead of leaving libavcodec without a usable output format.
-        self->m_usingHw = false;
     }
 
+    // No usable hardware output format for this camera/codec/profile.
+    self->logDecode(QStringLiteral("No HW pixel format offered by decoder; using software"));
+    if (ctx->hw_device_ctx)
+        av_buffer_unref(&ctx->hw_device_ctx);
+    self->clearHw();
+    self->setUsingHw(false);
     return avcodec_default_get_format(ctx, pix_fmts);
 }
 
-bool FFmpegWorker::initHwDevice(AVCodecContext* ctx)
+void FFmpegWorker::setUsingHw(bool value)
+{
+    if (m_usingHw == value)
+        return;
+    m_usingHw = value;
+    emit usingHwChanged(value);
+}
+
+bool FFmpegWorker::initHwDevice(AVCodecContext* ctx, const HwCandidate& candidate)
 {
     clearHw();
 
-    AVHWDeviceType type = AV_HWDEVICE_TYPE_NONE;
-
-#ifdef Q_OS_WIN
-    type = AV_HWDEVICE_TYPE_D3D11VA;
-#else
-    type = av_hwdevice_find_type_by_name("vaapi");
-    if (type == AV_HWDEVICE_TYPE_NONE)
-        type = av_hwdevice_find_type_by_name("cuda");
-#endif
-
-    if (type == AV_HWDEVICE_TYPE_NONE)
+    if (candidate.type == AV_HWDEVICE_TYPE_NONE)
         return false;
 
-    if (av_hwdevice_ctx_create(&m_hwDeviceCtx, type, nullptr, nullptr, 0) < 0) {
+    if (av_hwdevice_ctx_create(&m_hwDeviceCtx, candidate.type, nullptr, nullptr, 0) < 0) {
         clearHw();
         return false;
     }
 
+    if (ctx->hw_device_ctx)
+        av_buffer_unref(&ctx->hw_device_ctx);
     ctx->hw_device_ctx = av_buffer_ref(m_hwDeviceCtx);
     ctx->opaque = this;
     ctx->get_format = getHwFormat;
 
-#ifdef Q_OS_WIN
-    m_hwPixFmt = AV_PIX_FMT_D3D11;
-#else
-    if (type == AV_HWDEVICE_TYPE_CUDA)
-        m_hwPixFmt = AV_PIX_FMT_CUDA;
-    else
-        m_hwPixFmt = AV_PIX_FMT_VAAPI;
-#endif
-
-    m_usingHw = true;
+    m_hwPixFmt = candidate.pixFmt;
+    setUsingHw(true);
+    m_hwDeviceName = QString::fromUtf8(candidate.name);
+    emit hwDeviceChanged(m_hwDeviceName);
     return true;
 }
 
@@ -131,6 +227,50 @@ bool FFmpegWorker::openCodec(AVCodecContext** codecCtx,
                              AVCodecParameters* params,
                              bool tryHw)
 {
+    if (tryHw) {
+        const QString streamInfo = QStringLiteral("%1 %2x%3")
+                                       .arg(QString::fromUtf8(codec->name ? codec->name : "?"),
+                                            QString::number(params->width),
+                                            QString::number(params->height));
+
+        // Try every hardware path before falling back to software decoding.
+        for (const HwCandidate& candidate : hwCandidates()) {
+            AVCodecContext* ctx = avcodec_alloc_context3(codec);
+            if (!ctx)
+                continue;
+
+            if (avcodec_parameters_to_context(ctx, params) < 0) {
+                avcodec_free_context(&ctx);
+                continue;
+            }
+            configureCodecContext(ctx, m_highQuality);
+
+            if (!initHwDevice(ctx, candidate)) {
+                logDecode(QStringLiteral("HW device %1 failed for %2")
+                              .arg(QString::fromUtf8(candidate.name), streamInfo));
+                avcodec_free_context(&ctx);
+                clearHw();
+                continue;
+            }
+
+            if (avcodec_open2(ctx, codec, nullptr) < 0) {
+                logDecode(QStringLiteral("HW codec open failed on %1 for %2")
+                              .arg(QString::fromUtf8(candidate.name), streamInfo));
+                avcodec_free_context(&ctx);
+                clearHw();
+                continue;
+            }
+
+            logDecode(QStringLiteral("Codec opened with %1 for %2")
+                          .arg(QString::fromUtf8(candidate.name), streamInfo));
+            *codecCtx = ctx;
+            return true;
+        }
+
+        logDecode(QStringLiteral("No HW path succeeded for %1; using software").arg(streamInfo));
+        clearHw();
+    }
+
     *codecCtx = avcodec_alloc_context3(codec);
     if (!*codecCtx)
         return false;
@@ -139,27 +279,10 @@ bool FFmpegWorker::openCodec(AVCodecContext** codecCtx,
         avcodec_free_context(codecCtx);
         return false;
     }
-
-    if (m_highQuality) {
-        (*codecCtx)->thread_count = 4;
-        (*codecCtx)->flags |= AV_CODEC_FLAG_LOW_DELAY;
-    } else {
-        (*codecCtx)->flags  |= AV_CODEC_FLAG_LOW_DELAY;
-        (*codecCtx)->flags2 |= AV_CODEC_FLAG2_FAST;
-        (*codecCtx)->thread_count = 2;
-    }
-
-    const bool hardwareRequested = tryHw && initHwDevice(*codecCtx);
+    configureCodecContext(*codecCtx, m_highQuality);
 
     if (avcodec_open2(*codecCtx, codec, nullptr) < 0) {
         avcodec_free_context(codecCtx);
-        clearHw();
-
-        // Hardware support can vary by camera, codec profile, and resolution.
-        // Retry this camera once with a normal software decoder.
-        if (hardwareRequested)
-            return openCodec(codecCtx, codec, params, false);
-
         return false;
     }
 
@@ -196,6 +319,15 @@ void FFmpegWorker::updateStats(AVFormatContext* fmtCtx,
     else
         m_codec.clear();
 
+    const QString statsLine = QStringLiteral("Stats %1: %2, %3 fps, %4 kbps, %5")
+                                  .arg(QUrl(m_url).toString(QUrl::RemoveUserInfo | QUrl::RemoveQuery),
+                                       m_resolution, QString::number(m_fps),
+                                       QString::number(m_bitrateKbps), m_codec);
+    if (statsLine != m_lastLoggedStats) {
+        m_lastLoggedStats = statsLine;
+        logStats(statsLine);
+    }
+
     emit statsChanged();
     emit statsUpdated(m_resolution, m_fps, m_bitrateKbps, m_codec);
 }
@@ -209,7 +341,7 @@ void FFmpegWorker::startDecoding()
 void FFmpegWorker::stopDecoding()
 {
     m_abort.store(true);
-    m_queue = nullptr;
+    m_queue.store(nullptr);
 }
 
 int FFmpegWorker::decodeInterruptCb(void* opaque)
@@ -222,6 +354,9 @@ int FFmpegWorker::decodeInterruptCb(void* opaque)
 
 void FFmpegWorker::decodeLoop()
 {
+    m_hwActiveLogged = false;
+    m_lastLoggedStats.clear();
+
     if (m_url.isEmpty()) {
         emit openInputFailed(QStringLiteral("Empty URL"));
         emit finished();
@@ -268,6 +403,9 @@ void FFmpegWorker::decodeLoop()
         av_dict_set(&opts, "analyzeduration", "5000000", 0);
         av_dict_set(&opts, "fflags", "+genpts", 0);
     }
+
+    if (isLocalFile && m_startOffsetSec > 0)
+        av_dict_set(&opts, "ss", QByteArray::number(m_startOffsetSec).constData(), 0);
 
     const QByteArray urlBytes = m_url.toUtf8();
     int ret = avformat_open_input(&fmtCtx, urlBytes.constData(), nullptr, &opts);
@@ -393,19 +531,35 @@ void FFmpegWorker::decodeLoop()
             if (ret < 0)
                 break;
 
+            // A decoder can silently fall back to software when hwaccel setup
+            // fails; report the format actually produced, not the requested one.
+            if (m_usingHw && frame->format != m_hwPixFmt) {
+                logDecode(QStringLiteral("Decoder produced a software frame (format %1); "
+                                         "reporting software decoding")
+                              .arg(QString::number(frame->format)));
+                setUsingHw(false);
+            } else if (m_usingHw && !m_hwActiveLogged) {
+                m_hwActiveLogged = true;
+                logDecode(QStringLiteral("Hardware decode active: %1")
+                              .arg(m_hwDeviceName));
+            }
+
             // Always push AVFrame (preferred path)
-            if (m_queue) {
+            FrameQueue* outputQueue = m_queue.load();
+            if (outputQueue) {
                 AVFrame* clone = av_frame_clone(frame);
                 if (clone) {
                     AVFramePtr ptr(clone, AVFrameDeleter());
-                    m_queue->pushFrame(std::move(ptr));
+                    outputQueue->pushFrame(std::move(ptr));
                 }
             }
 
-            // Only do expensive RGB conversion for non-live streams
-            const bool needRgb = !isRtsp;
+            // Only do expensive RGB conversion for non-live streams when
+            // the consumer needs QImage output in addition to AVFrame.
+            const bool needRgb = !isRtsp && m_emitRgb;
 
-            if (needRgb && m_queue) {
+            FrameQueue* rgbQueue = m_queue.load();
+            if (needRgb && rgbQueue) {
                 int dstW = frame->width;
                 int dstH = frame->height;
 
@@ -451,7 +605,7 @@ void FFmpegWorker::decodeLoop()
                                       dest,
                                       destStride);
 
-                            m_queue->pushImage(img);
+                            rgbQueue->pushImage(img);
                         }
                     }
                 }

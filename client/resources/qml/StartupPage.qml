@@ -1,5 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
+import QtQuick.Layouts 1.15
+import PxOpen 1.0
 
 Rectangle {
     id: root
@@ -55,9 +57,21 @@ Rectangle {
         }
     }
 
+    function validServerAddress(value) {
+        var addr = ("" + (value || "")).trim()
+        if (addr.length === 0 || /\s/.test(addr))
+            return false
+        return /^[A-Za-z0-9_.:-]+$/.test(addr)
+    }
+
     function connectToServer(address, modulePort, username, password) {
-        if (!modulePort || modulePort === 0)
-            modulePort = 7001
+        var addr = ("" + (address || "")).trim()
+        if (!validServerAddress(addr))
+            return false
+
+        var port = parseInt(modulePort, 10)
+        if (!isFinite(port) || port < 1 || port > 65535)
+            port = 7001
 
         var auth = ""
         if (username && username.length > 0) {
@@ -68,23 +82,37 @@ Rectangle {
         }
 
         var apiPort = 5000
-        var apiUrl = "http://" + auth + address + ":" + apiPort
-        var moduleUrl = "http://" + auth + address + ":" + modulePort
+        var apiUrl = "http://" + auth + addr + ":" + apiPort
+        var moduleUrl = "http://" + auth + addr + ":" + port
 
         if (!frigateRef)
-            return
+            return false
 
         if (typeof frigateRef.stopAllStreams === "function")
             frigateRef.stopAllStreams()
 
-        frigateRef.setServerIp(address)
+        frigateRef.setServerIp(addr)
         frigateRef.setServer(apiUrl)
         frigateRef.setModuleServer(moduleUrl)
 
         frigateRef.loadModuleInformation()
         frigateRef.loadCameras()
 
-        root.serverSelected("Frigate System", address, apiPort, modulePort)
+        // Use the name broadcast by the server module (config.json
+        // "system_name") instead of a generic label. Fall back to the address
+        // for servers added manually that were never discovered.
+        var discoveredName = ""
+        for (var i = 0; i < servers.length; i++) {
+            if (servers[i].address === addr) {
+                discoveredName = servers[i].name || ""
+                break
+            }
+        }
+        if (discoveredName === "")
+            discoveredName = "Frigate (" + addr + ")"
+
+        root.serverSelected(discoveredName, addr, apiPort, port)
+        return true
     }
 
     Column {
@@ -185,95 +213,251 @@ Rectangle {
         modal: true
         focus: true
         width: 520
-        height: 520
+        height: 450
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        background: Rectangle {
-            color: "#111"
-            radius: 8
-            border.color: "#444"
-            border.width: 1
-        }
-
         anchors.centerIn: parent
 
-        Column {
-            spacing: 14
-            padding: 24
-            width: parent.width
-            height: parent.height
+        background: Rectangle {
+            color: NxStyle.surfaceAlt
+            border.color: NxStyle.borderStrong
+            border.width: 1
+            radius: 6
+        }
 
-            Text {
-                text: "Manual Add Server"
-                color: "white"
-                font.pixelSize: 24
-                font.bold: true
-            }
+        onOpened: manualIpField.forceActiveFocus()
 
-            TextField {
-                id: manualIpField
-                placeholderText: "Server IP (e.g. 10.0.0.5)"
-                width: parent.width
-                text: root.manualServerIp
-                onTextChanged: root.manualServerIp = text
-            }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 24
+            spacing: 12
 
-            TextField {
-                id: manualPortField
-                placeholderText: "Module Port (e.g. 7001)"
-                width: parent.width
-                inputMethodHints: Qt.ImhDigitsOnly
-                text: root.manualModulePort > 0 ? root.manualModulePort.toString() : ""
-                onTextChanged: root.manualModulePort = parseInt(text) || 0
-            }
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 24
 
-            TextField {
-                id: manualUserField
-                placeholderText: "Username (optional)"
-                width: parent.width
-                text: root.manualUsername
-                onTextChanged: root.manualUsername = text
-            }
+                Text {
+                    anchors.centerIn: parent
+                    text: "Manual Add Server"
+                    color: NxStyle.text
+                    font.pixelSize: 20
+                    font.bold: true
+                }
 
-            TextField {
-                id: manualPassField
-                placeholderText: "Password (optional)"
-                width: parent.width
-                echoMode: TextInput.Password
-                text: root.manualPassword
-                onTextChanged: root.manualPassword = text
-            }
+                Image {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 14
+                    height: 14
+                    fillMode: Image.PreserveAspectFit
+                    source: "qrc:/app/assets/icons/nx/close.svg"
+                    opacity: manualCloseArea.containsMouse ? 1.0 : 0.55
 
-            Rectangle {
-                width: parent.width
-                height: 1
-                color: "#444"
-            }
-
-            Button {
-                text: "Connect"
-                width: parent.width
-                onClicked: {
-                    if (!manualIpField.text || manualIpField.text.length === 0)
-                        return
-
-                    if (!manualPortField.text || manualPortField.text.length === 0)
-                        return
-
-                    root.serverAssigned = true
-                    root.connectToServer(
-                        manualIpField.text,
-                        parseInt(manualPortField.text) || 7001,
-                        manualUserField.text,
-                        manualPassField.text
-                    )
-                    manualPopup.close()
+                    MouseArea {
+                        id: manualCloseArea
+                        anchors.fill: parent
+                        anchors.margins: -6
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: manualPopup.close()
+                    }
                 }
             }
 
-            Button {
-                text: "Cancel"
-                width: parent.width
-                onClicked: manualPopup.close()
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: NxStyle.border
+            }
+
+            Text {
+                id: manualStatus
+                Layout.fillWidth: true
+                text: ""
+                color: NxStyle.offline
+                font.pixelSize: 12
+                wrapMode: Text.Wrap
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+
+                Text {
+                    text: "Server IP"
+                    color: NxStyle.textMuted
+                    font.pixelSize: 11
+                    font.bold: true
+                }
+                TextField {
+                    id: manualIpField
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 32
+                    KeyNavigation.tab: manualPortField
+                    KeyNavigation.backtab: manualConnectButton
+                    placeholderText: "e.g. 10.0.0.5"
+                    placeholderTextColor: NxStyle.textMuted
+                    color: NxStyle.text
+                    selectedTextColor: NxStyle.text
+                    selectionColor: NxStyle.accent
+                    text: root.manualServerIp
+                    onTextChanged: root.manualServerIp = text
+                    background: Rectangle {
+                        color: NxStyle.background
+                        border.color: NxStyle.border
+                        border.width: 1
+                        radius: 2
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+
+                Text {
+                    text: "Module Port"
+                    color: NxStyle.textMuted
+                    font.pixelSize: 11
+                    font.bold: true
+                }
+                TextField {
+                    id: manualPortField
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 32
+                    KeyNavigation.tab: manualUserField
+                    KeyNavigation.backtab: manualIpField
+                    placeholderText: "e.g. 7001"
+                    placeholderTextColor: NxStyle.textMuted
+                    color: NxStyle.text
+                    selectedTextColor: NxStyle.text
+                    selectionColor: NxStyle.accent
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    text: root.manualModulePort > 0 ? root.manualModulePort.toString() : ""
+                    onTextChanged: root.manualModulePort = parseInt(text) || 0
+                    background: Rectangle {
+                        color: NxStyle.background
+                        border.color: NxStyle.border
+                        border.width: 1
+                        radius: 2
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+
+                Text {
+                    text: "Username (optional)"
+                    color: NxStyle.textMuted
+                    font.pixelSize: 11
+                    font.bold: true
+                }
+                TextField {
+                    id: manualUserField
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 32
+                    KeyNavigation.tab: manualPassField
+                    KeyNavigation.backtab: manualPortField
+                    placeholderText: "Username"
+                    placeholderTextColor: NxStyle.textMuted
+                    color: NxStyle.text
+                    selectedTextColor: NxStyle.text
+                    selectionColor: NxStyle.accent
+                    text: root.manualUsername
+                    onTextChanged: root.manualUsername = text
+                    background: Rectangle {
+                        color: NxStyle.background
+                        border.color: NxStyle.border
+                        border.width: 1
+                        radius: 2
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+
+                Text {
+                    text: "Password (optional)"
+                    color: NxStyle.textMuted
+                    font.pixelSize: 11
+                    font.bold: true
+                }
+                TextField {
+                    id: manualPassField
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 32
+                    KeyNavigation.tab: manualCancelButton
+                    KeyNavigation.backtab: manualUserField
+                    placeholderText: "Password"
+                    placeholderTextColor: NxStyle.textMuted
+                    color: NxStyle.text
+                    selectedTextColor: NxStyle.text
+                    selectionColor: NxStyle.accent
+                    echoMode: TextInput.Password
+                    text: root.manualPassword
+                    onTextChanged: root.manualPassword = text
+                    background: Rectangle {
+                        color: NxStyle.background
+                        border.color: NxStyle.border
+                        border.width: 1
+                        radius: 2
+                    }
+                }
+            }
+
+            Item { Layout.fillHeight: true }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: NxStyle.border
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Item { Layout.fillWidth: true }
+
+                Button {
+                    id: manualCancelButton
+                    text: "Cancel"
+                    Layout.preferredWidth: 90
+                    Layout.preferredHeight: 30
+                    KeyNavigation.tab: manualConnectButton
+                    KeyNavigation.backtab: manualPassField
+                    onClicked: manualPopup.close()
+                }
+
+                Button {
+                    id: manualConnectButton
+                    text: "Connect"
+                    Layout.preferredWidth: 90
+                    Layout.preferredHeight: 30
+                    KeyNavigation.tab: manualIpField
+                    KeyNavigation.backtab: manualCancelButton
+                    onClicked: {
+                        var ok = root.connectToServer(
+                            manualIpField.text,
+                            parseInt(manualPortField.text) || 7001,
+                            manualUserField.text,
+                            manualPassField.text
+                        )
+                        if (!ok) {
+                            manualStatus.text = "Enter a valid server IP or hostname (no spaces)"
+                            manualStatus.color = NxStyle.offline
+                            return
+                        }
+
+                        root.serverAssigned = true
+                        manualStatus.text = "Connecting..."
+                        manualStatus.color = NxStyle.accentHover
+                        manualPopup.close()
+                    }
+                }
             }
         }
     }

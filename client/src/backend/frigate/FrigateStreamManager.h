@@ -42,10 +42,12 @@ public:
     Q_INVOKABLE QObject* getWorker(const QString& cameraName);
     Q_INVOKABLE QObject* getPlaybackWorker(const QString& cameraName);
 
-    Q_INVOKABLE QString cameraResolution(const QString& cameraName) const;
-    Q_INVOKABLE double cameraFps(const QString& cameraName) const;
-    Q_INVOKABLE int cameraBitrateKbps(const QString& cameraName) const;
-    Q_INVOKABLE QString cameraCodec(const QString& cameraName) const;
+    Q_INVOKABLE QString cameraResolution(const QString& cameraName, bool fullscreen = false) const;
+    Q_INVOKABLE double cameraFps(const QString& cameraName, bool fullscreen = false) const;
+    Q_INVOKABLE int cameraBitrateKbps(const QString& cameraName, bool fullscreen = false) const;
+    Q_INVOKABLE QString cameraCodec(const QString& cameraName, bool fullscreen = false) const;
+    Q_INVOKABLE QString cameraHwDevice(const QString& cameraName, bool fullscreen = false) const;
+    Q_INVOKABLE bool cameraUsingHw(const QString& cameraName, bool fullscreen = false) const;
 
     Q_INVOKABLE bool isFullscreenTrueMain(const QString& cameraName) const;
 
@@ -54,11 +56,15 @@ signals:
     void cameraOffline(QString id);
     void cameraStatsChanged(QString cameraName, QString resolution,
                             double fps, int bitrateKbps, QString codec);
+    void cameraHwDeviceChanged(QString cameraName, QString device);
+    void cameraUsingHwChanged(QString cameraName, bool usingHw);
     void fullscreenFrameReady(QString cameraName);
     void fullscreenUsingSub(QString cameraName);
     void fullscreenMainStatus(QString cameraName, bool isTrueMain);
 
 private:
+    static QString statsKey(const QString& cameraName, bool fullscreen);
+
     void stopFullscreenInternal(const QString& cameraName);
     void startGridWorker(const QString& cameraName, FrameQueue* queue, int attempt);
     void startFullscreenWorker(const QString& cameraName,
@@ -96,6 +102,8 @@ private:
     QHash<QString, double>  m_statFps;
     QHash<QString, int>     m_statBitrate;
     QHash<QString, QString> m_statCodec;
+    QHash<QString, QString> m_statHwDevice;
+    QHash<QString, bool>    m_statUsingHw;
 };
 
 #endif

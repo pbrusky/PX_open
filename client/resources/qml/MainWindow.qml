@@ -14,7 +14,27 @@ ApplicationWindow {
     width: 1400
     height: 900
     visible: true
-    color: "black"
+    color: NxStyle.background
+
+    // Propagate the NX palette to all QQC2 controls (buttons, popups, menus,
+    // text fields, combo boxes, scrollbars).
+    palette {
+        window: NxStyle.background
+        windowText: NxStyle.text
+        base: NxStyle.background
+        alternateBase: NxStyle.surfaceAlt
+        text: NxStyle.text
+        button: NxStyle.surface
+        buttonText: NxStyle.text
+        highlight: NxStyle.accent
+        highlightedText: "#ffffff"
+        light: NxStyle.surfaceHover
+        mid: NxStyle.surfaceAlt
+        dark: NxStyle.border
+        shadow: "#000000"
+        toolTipBase: NxStyle.surfaceAlt
+        toolTipText: NxStyle.text
+    }
 
     flags: Qt.Window | Qt.FramelessWindowHint
 
@@ -135,9 +155,42 @@ ApplicationWindow {
     SessionManager { id: session; mainWindow: mainWindow; frigateRef: mainWindow.frigateRef; contentLoader: contentLoader; sidebar: sidebarWrapper; topbar: topbar; eventsPanel: eventsPanel }
     NavigationRouter { id: nav; mainWindow: mainWindow; frigateRef: mainWindow.frigateRef; contentLoader: contentLoader; sidebar: sidebarWrapper; popupManager: popupManager; session: session }
 
+    ShortcutManager {
+        id: shortcuts
+        mainWindow: mainWindow
+        frigateRef: mainWindow.frigateRef
+        contentLoader: contentLoader
+        sidebar: sidebarWrapper
+        eventsPanel: eventsPanel
+        popupManager: popupManager
+    }
+
+    ShortcutBindings { id: keyBindings; shortcuts: shortcuts }
+
+    Connections {
+        target: sidebarWrapper
+        function onCameraFullscreenRequested(cameraName) {
+            var sv = contentLoader.item
+            if (sv && sv.cameraGrid && typeof sv.cameraGrid.enterFullscreen === "function")
+                sv.cameraGrid.enterFullscreen(cameraName)
+        }
+    }
+
     Component.onCompleted: { Qt.callLater(function() { session.performAutoConnect() }); FullscreenHelper.startIdleCursor(10000) }
     Connections { target: FullscreenHelper; function onCursorHiddenChanged() { if (FullscreenHelper.cursorHidden) mainWindow.selectedCameraId = "" } }
-    Timer { id: frigatePollTimer; interval: 1500; repeat: true; onTriggered: { if (frigateRef) frigateRef.loadCameras() } }
+    Timer {
+        id: frigatePollTimer
+        interval: 1500
+        repeat: true
+        onTriggered: {
+            // Don't poll before a server is connected — that only produces
+            // HostNotFoundError warnings on the startup page.
+            if (!contentLoader.startupDone || !serverName || serverName.length === 0)
+                return
+            if (frigateRef)
+                frigateRef.loadCameras()
+        }
+    }
     Loader { id: fullscreenManagerLoader; source: "qrc:/app/resources/qml/fullscreen/FullscreenManager.qml"; asynchronous: false; visible: false; onLoaded: { var fm = fullscreenManagerLoader.item; fm.mainWindow = mainWindow; fm.frigateRef = frigateRef; mainWindow.fullscreenManager = fm } }
     Loader { id: dropHandlerLoader; source: "qrc:/app/resources/qml/components/CameraDropHandler.qml"; asynchronous: false; visible: false; onLoaded: { var dh = dropHandlerLoader.item; dh.mainWindow = mainWindow; dh.contentLoader = contentLoader; mainWindow.dropHandler = dh } }
 
@@ -162,8 +215,8 @@ ApplicationWindow {
         isStartupPage: contentLoader.item && contentLoader.item.objectName === "StartupPage"
         isCameraPage: mainWindow.onServerView
         serverName: mainWindow.serverName
-        onAboutRequested: popupManager.openPopup("qrc:/app/resources/qml/components/popups/AboutPopup.qml", { mainWindow: mainWindow })
-        onSettingsRequested: contentLoader.source = "qrc:/app/resources/qml/generalSettings.qml"
+        onAboutRequested: popupManager.openPopup("qrc:/app/resources/qml/components/popups/AboutPopup.qml", { mainWindow: mainWindow, popupManager: popupManager })
+        onSettingsRequested: popupManager.openPopup("qrc:/app/resources/qml/components/popups/SettingsPopup.qml", { mainWindow: mainWindow })
         onDisconnectRequested: session.disconnectFromServer()
         onExitRequested: Qt.quit()
         onMinimizeRequested: {
@@ -194,6 +247,7 @@ ApplicationWindow {
         onRequestRemoveCamera: function(id) { mainWindow.pendingRemoveCameraId = id; var host = (mainWindow.onServerView) ? contentLoader.item : null; popupManager.openPopup("qrc:/app/resources/qml/components/popups/RemoveCameraPopup.qml", { frigateRef: frigateRef, cameraId: id, popupManager: popupManager, gridHost: host }) }
         onCameraDropped: function(x, y, cameraName) { if (mainWindow.dropHandler) mainWindow.dropHandler.dropCamera(x, y, cameraName) }
         onNavigate: function(page) { nav.handle(page) }
+        onCameraStatusRequested: popupManager.openPopup("qrc:/app/resources/qml/components/popups/CameraStatusPopup.qml", { mainWindow: mainWindow, frigateRef: frigateRef })
     }
 
     Rectangle {

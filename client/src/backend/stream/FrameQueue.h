@@ -10,8 +10,6 @@ extern "C" {
 #include <libavutil/frame.h>
 }
 
-struct ID3D11Texture2D;
-
 // Shared definition - only here
 struct AVFrameDeleter {
     void operator()(AVFrame* f) const {
@@ -38,9 +36,6 @@ public:
     Q_INVOKABLE QImage popImage();
     void pushImage(const QImage& img);
 
-    ID3D11Texture2D* popTexture();
-    void pushTexture(ID3D11Texture2D* tex);
-
     void setMaxSize(int size) { m_maxSize = size; }
 
     Q_INVOKABLE bool hasFrames() const;
@@ -59,6 +54,5 @@ private:
 
     QImage m_lastImage;
     QQueue<QImage> m_imageQueue;
-    QQueue<ID3D11Texture2D*> m_textureQueue;
     QQueue<AVFramePtr> m_frameQueue;
 };

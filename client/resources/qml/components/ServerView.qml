@@ -187,6 +187,7 @@ Item {
         var id = timelineCameraId
         if (typeof frigateRef.loadRecordings === "function") frigateRef.loadRecordings(id)
         if (typeof frigateRef.loadMotionActivity === "function") frigateRef.loadMotionActivity(id)
+        if (typeof frigateRef.loadEvents === "function") frigateRef.loadEvents(id)
         if (typeof frigateRef.loadRecordingDays === "function") frigateRef.loadRecordingDays(id)
     }
 
@@ -215,7 +216,15 @@ Item {
         if (!tl) return
         tl.recordings = []; tl.events = []; tl.motionPoints = []
         if (tl.recordingDays !== undefined) tl.recordingDays = []
+        if (tl.startTs !== undefined) tl.startTs = 0
+        if (tl.endTs !== undefined) tl.endTs = 0
+        if (tl.dataStartTs !== undefined) tl.dataStartTs = 0
+        if (tl.dataEndTs !== undefined) tl.dataEndTs = 0
+        if (tl.viewStartTs !== undefined) tl.viewStartTs = 0
+        if (tl.viewEndTs !== undefined) tl.viewEndTs = 0
+        if (tl._viewLock !== undefined) tl._viewLock = false
         if (tl._fixedDayMode !== undefined) tl._fixedDayMode = false
+        if (tl.followLive !== undefined) tl.followLive = true
         if (tl.hoverTsMs !== undefined) tl.hoverTsMs = -1
         if (tl.playbackPositionMs !== undefined) tl.playbackPositionMs = 0
     }
@@ -229,12 +238,19 @@ Item {
                 tl.recordings = r
                 tl.startTs = Number(r[0].start)
                 tl.endTs = Number(r[r.length - 1].end)
+                if (typeof tl.setDataRange === "function")
+                    tl.setDataRange(tl.startTs, tl.endTs)
                 had = true
             }
         }
         if (typeof root.frigateRef.getRecordingDaysForCamera === "function") {
             var d = root.frigateRef.getRecordingDaysForCamera(id) || []
             if (d.length) tl.recordingDays = d
+        }
+        if (typeof root.frigateRef.getEventsForCamera === "function") {
+            var ev = root.frigateRef.getEventsForCamera(id) || []
+            if (ev.length) tl.events = ev
+            had = true
         }
         var m = root.fetchMotionList(id)
         if (m.length) {
@@ -279,7 +295,10 @@ Item {
         var id = root.timelineCameraId
         tl.cameraId = id; tl.cameraName = id
         if (id.length && !root.timelineCollapsed && !root.hideGridTimeline) {
+            tl.timelineLoading = true
+            tl.refreshing = true
             tl.allowAutoReveal = true; tl.collapsed = false
+            tl.followLive = true
             clearGridTimelineTrack(tl)
             applyCachedTimeline(tl, id)
             Qt.callLater(function() {
@@ -371,7 +390,10 @@ Item {
         Item {
             id: timelineHost
             anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: root.timelineBarHeight
-            visible: height > 0; clip: true
+            visible: height > 0
+            // The calendar popup is taller than the collapsed/expanded bar;
+            // let it draw outside the bar while it is open.
+            clip: !gridTimelineLoader.item || !gridTimelineLoader.item.calendarOpen
             Loader {
                 id: gridTimelineLoader
                 anchors.fill: parent; active: !root.hideGridTimeline; source: "qrc:/app/resources/qml/fullscreen/FullscreenTimeline.qml"

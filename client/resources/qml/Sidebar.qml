@@ -1,6 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
+import PxOpen 1.0
+import "qrc:/app/resources/qml/components"
 
 Item {
     id: sidebar
@@ -18,9 +20,25 @@ Item {
     property bool collapsed: false
 
     signal cameraSelected(string cameraId)
+    signal cameraFullscreenRequested(string cameraName)
     signal requestRemoveCamera(string cameraId)
     signal navigate(string page)
     signal cameraDropped(real x, real y, string cameraName)
+    signal cameraStatusRequested()
+
+    component LargeMenuItem: MenuItem {
+        implicitWidth: 240
+        implicitHeight: 50
+        contentItem: Text {
+            text: parent.text
+            color: parent.hovered ? "#FFFFFF" : "#E0E0E0"
+            font.pixelSize: 17
+            verticalAlignment: Text.AlignVCenter
+        }
+        background: Rectangle {
+            color: parent.hovered ? NxStyle.accent : "transparent"
+        }
+    }
 
     property var cameraList: []
     property string selectedCameraId: ""
@@ -30,29 +48,7 @@ Item {
     property var layoutList: []
     property string selectedLayoutName: ""
 
-    property bool dragging: false
-    property string draggingCameraId: ""
-    property string draggingCameraName: ""
-    property real ghostX: 0
-    property real ghostY: 0
-
-    // Simple dark palette – change here to restyle the whole sidebar
-    QtObject {
-        id: palette
-        readonly property color background: "#202020"
-        readonly property color surface: "#303030"
-        readonly property color surfaceAlt: "#2A2A2A"
-        readonly property color surfaceHover: "#3A3A50"
-        readonly property color selected: "#404060"
-        readonly property color border: "#555555"
-        readonly property color text: "#FFFFFF"
-        readonly property color textMuted: "#AAAAAA"
-        readonly property color accent: "#4060A0"
-        readonly property color online: "#4CAF50"
-        readonly property color offline: "#D32F2F"
-        readonly property color ghostBg: "#2A2A4ADD"
-        readonly property color ghostBorder: "#8B9BFF"
-    }
+    readonly property var palette: NxStyle
 
     Rectangle {
         anchors.fill: parent
@@ -72,21 +68,27 @@ Item {
 
             Menu {
                 id: serverNameContextMenu
-                x: serverNameContainer.x
-                y: serverNameContainer.height
-                MenuItem {
+                x: caretButton.x + caretButton.width - width
+                y: caretButton.y + caretButton.height
+                topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
+
+                LargeMenuItem {
+                    text: "Camera Status"
+                    onTriggered: sidebar.cameraStatusRequested()
+                }
+                LargeMenuItem {
                     text: "Add Camera"
                     onTriggered: sidebar.navigate("addCamera")
                 }
-                MenuItem {
+                LargeMenuItem {
                     text: "Edit Frigate Config"
                     onTriggered: sidebar.navigate("editFrigateConfig")
                 }
-                MenuItem {
+                LargeMenuItem {
                     text: "Edit go2rtc Config"
                     onTriggered: sidebar.navigate("editGo2rtcConfig")
                 }
-                MenuItem {
+                LargeMenuItem {
                     text: "Disconnect"
                     onTriggered: sidebar.navigate("disconnect")
                 }
@@ -97,11 +99,41 @@ Item {
                 anchors.fill: parent
                 color: "transparent"
                 Text {
+                    anchors.left: parent.left
+                    anchors.right: caretButton.left
+                    anchors.rightMargin: 6
                     anchors.verticalCenter: parent.verticalCenter
                     text: serverName !== "" ? serverName : "No server"
                     color: palette.text
                     font.pixelSize: 16
+                    elide: Text.ElideRight
                 }
+
+                Item {
+                    id: caretButton
+                    width: 22
+                    height: 22
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Image {
+                        anchors.centerIn: parent
+                        width: 12
+                        height: 12
+                        source: "qrc:/app/assets/icons/nx/arrow-down.svg"
+                        fillMode: Image.PreserveAspectFit
+                        opacity: caretArea.containsMouse ? 1.0 : 0.7
+                    }
+
+                    MouseArea {
+                        id: caretArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: serverNameContextMenu.open()
+                    }
+                }
+
                 MouseArea {
                     anchors.fill: parent
                     acceptedButtons: Qt.RightButton
@@ -113,209 +145,57 @@ Item {
             }
         }
 
-        // Cameras header
-        Text {
-            Layout.fillWidth: true
-            text: "Cameras"
-            color: palette.textMuted
-            font.pixelSize: 11
-            font.bold: true
-        }
-
-        // Camera list (or empty state)
+        // Camera tree with favorites, groups, and search
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.preferredHeight: 1   // stretch weight
+            Layout.preferredHeight: 4
 
-            ListView {
-                id: cameraListView
+            CameraTree {
+                id: cameraTree
                 anchors.fill: parent
-                clip: true
-                visible: sidebar.cameraList.length > 0
-                model: sidebar.cameraList
+                frigateRef: sidebar.frigateRef
+                cameraList: sidebar.cameraList
+                // Key favorites/groups by the server name (stable across IP
+                // changes), falling back to IP/address when no name is known.
+                serverKey: (sidebar.serverName && sidebar.serverName.length)
+                           ? sidebar.serverName
+                           : ((sidebar.frigateRef
+                               && sidebar.frigateRef.serverIp
+                               && ("" + sidebar.frigateRef.serverIp).length)
+                              ? ("" + sidebar.frigateRef.serverIp)
+                              : "default")
+                legacyServerKey: (sidebar.frigateRef
+                                  && sidebar.frigateRef.serverIp
+                                  && ("" + sidebar.frigateRef.serverIp).length)
+                                 ? ("" + sidebar.frigateRef.serverIp)
+                                 : ""
+                selectedCameraId: sidebar.selectedCameraId
 
-                delegate: Rectangle {
-                    id: cameraRow
-                    width: cameraListView.width
-                    height: 40
-                    radius: 4
-
-                    property string cameraId: modelData.id || ""
-                    property string cameraName: modelData.name || ""
-                    property bool isOnline: false
-
-                    Component.onCompleted: {
-                        isOnline = frigateRef ? frigateRef.isCameraOnline(cameraId) : false
-                    }
-
-                    Connections {
-                        target: frigateRef
-                        ignoreUnknownSignals: true
-                        function onCameraOnline(name) {
-                            if (name === cameraId || name === cameraName)
-                                cameraRow.isOnline = true
-                        }
-                        function onCameraOffline(name) {
-                            if (name === cameraId || name === cameraName)
-                                cameraRow.isOnline = false
-                        }
-                    }
-
-                    color: (cameraId === sidebar.selectedCameraId)
-                           ? palette.selected
-                           : (sidebar.dragging && sidebar.draggingCameraId === cameraId)
-                             ? palette.surfaceHover
-                             : palette.surface
-
-                    opacity: (sidebar.dragging && sidebar.draggingCameraId === cameraId) ? 0.5 : 1.0
-
-                    Row {
-                        anchors.fill: parent
-                        anchors.margins: 8
-                        spacing: 10
-                        z: 0
-
-                        Item {
-                            width: 22
-                            height: 22
-                            anchors.verticalCenter: parent.verticalCenter
-                            Image {
-                                anchors.centerIn: parent
-                                width: 18
-                                height: 18
-                                source: "qrc:/app/assets/icons/nx/cameras.svg"
-                                fillMode: Image.PreserveAspectFit
-                                opacity: cameraRow.isOnline ? 1.0 : 0.55
-                            }
-                            Rectangle {
-                                width: 7
-                                height: 7
-                                radius: 3.5
-                                anchors.right: parent.right
-                                anchors.bottom: parent.bottom
-                                color: cameraRow.isOnline ? palette.online : palette.offline
-                                border.color: palette.background
-                                border.width: 1
-                            }
-                        }
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: cameraName
-                            color: palette.text
-                            font.pixelSize: 14
-                            elide: Text.ElideRight
-                            width: cameraRow.width - 56
-                        }
-                    }
-
-                    Menu {
-                        id: sidebarContextMenu
-                        title: cameraName !== "" ? cameraName : "Camera"
-                        MenuItem {
-                            text: "Select"
-                            enabled: cameraName !== ""
-                            onTriggered: {
-                                sidebar.selectedCameraId = cameraId
-                                sidebar.cameraSelected(cameraId)
-                            }
-                        }
-                        MenuItem {
-                            text: "Edit Camera"
-                            enabled: cameraName !== ""
-                            onTriggered: {
-                                sidebar.selectedCameraId = cameraId
-                                sidebar.cameraSelected(cameraId)
-                                sidebar.navigate("editCamera:" + cameraId)
-                            }
-                        }
-                        MenuItem {
-                            text: "Remove Camera"
-                            onTriggered: sidebar.requestRemoveCamera(cameraId)
-                        }
-                        MenuItem {
-                            text: "Add Camera"
-                            onTriggered: sidebar.navigate("addCamera")
-                        }
-                    }
-
-                    TapHandler {
-                        acceptedButtons: Qt.LeftButton
-                        onTapped: {
-                            sidebar.selectedCameraId = cameraId
-                            sidebar.cameraSelected(cameraId)
-                        }
-                    }
-
-                    DragHandler {
-                        id: rowDrag
-                        target: null
-                        acceptedButtons: Qt.LeftButton
-                        grabPermissions: PointerHandler.CanTakeOverFromAnything
-                            | PointerHandler.ApprovesTakeOverByAnything
-
-                        function syncGhost() {
-                            if (!rowDrag.centroid)
-                                return
-                            var scene = rowDrag.centroid.scenePosition
-                            if (!scene)
-                                return
-                            var loc = sidebar.mapFromItem(null, scene.x, scene.y)
-                            sidebar.ghostX = loc.x + 10
-                            sidebar.ghostY = loc.y + 10
-                        }
-
-                        onActiveChanged: {
-                            if (active) {
-                                sidebar.dragging = true
-                                sidebar.draggingCameraId = cameraId
-                                sidebar.draggingCameraName = cameraName
-                                syncGhost()
-                            } else if (sidebar.draggingCameraId === cameraId) {
-                                var scene = rowDrag.centroid ? rowDrag.centroid.scenePosition : null
-                                if (scene) {
-                                    var loc = sidebar.mapFromItem(null, scene.x, scene.y)
-                                    var g = sidebar.mapToGlobal(loc.x, loc.y)
-                                    sidebar.cameraDropped(g.x, g.y, sidebar.draggingCameraName)
-                                }
-                                sidebar.dragging = false
-                                sidebar.draggingCameraId = ""
-                                sidebar.draggingCameraName = ""
-                            }
-                        }
-
-                        onTranslationChanged: {
-                            if (active)
-                                syncGhost()
-                        }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        acceptedButtons: Qt.RightButton
-                        z: 10
-                        onClicked: sidebarContextMenu.open()
-                    }
+                onCameraSelected: function(cameraId) {
+                    sidebar.selectedCameraId = cameraId
+                    sidebar.cameraSelected(cameraId)
                 }
-            }
-
-            // Empty state for cameras
-            Text {
-                anchors.centerIn: parent
-                visible: sidebar.cameraList.length === 0
-                text: "No cameras"
-                color: palette.textMuted
-                font.pixelSize: 13
+                onCameraFullscreenRequested: function(cameraName) {
+                    sidebar.cameraFullscreenRequested(cameraName)
+                }
+                onRequestRemoveCamera: function(cameraId) {
+                    sidebar.requestRemoveCamera(cameraId)
+                }
+                onNavigate: function(page) { sidebar.navigate(page) }
+                onCameraDropped: function(x, y, cameraName) {
+                    sidebar.cameraDropped(x, y, cameraName)
+                }
             }
         }
 
         // Layouts header
         Text {
             Layout.fillWidth: true
+            Layout.topMargin: 16
             text: "Layouts"
             color: palette.textMuted
-            font.pixelSize: 11
+            font.pixelSize: 14
             font.bold: true
         }
 
@@ -323,7 +203,7 @@ Item {
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.preferredHeight: 0.65   // slightly less stretch than cameras
+            Layout.preferredHeight: 1      // ~20% of the space; cameras get ~80%
 
             ListView {
                 id: layoutListView
@@ -335,7 +215,7 @@ Item {
                 delegate: Rectangle {
                     id: layoutRow
                     width: layoutListView.width
-                    height: 32
+                    height: 44
                     radius: 4
                     color: (modelData.name === sidebar.selectedLayoutName) ? palette.selected : palette.surfaceAlt
 
@@ -349,7 +229,7 @@ Item {
                         anchors.rightMargin: 8
                         text: layoutRow.layoutName
                         color: palette.text
-                        font.pixelSize: 13
+                        font.pixelSize: 17
                         elide: Text.ElideRight
                     }
 
@@ -370,18 +250,19 @@ Item {
                     Menu {
                         id: layoutMenu
                         property string layoutName: ""
-                        MenuItem {
+                        topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
+                        LargeMenuItem {
                             text: "Load"
                             onTriggered: {
                                 sidebar.selectedLayoutName = layoutMenu.layoutName
                                 sidebar.navigate("loadLayout:" + layoutMenu.layoutName)
                             }
                         }
-                        MenuItem {
+                        LargeMenuItem {
                             text: "Overwrite with current grid"
                             onTriggered: sidebar.navigate("saveLayoutAs:" + layoutMenu.layoutName)
                         }
-                        MenuItem {
+                        LargeMenuItem {
                             text: "Delete"
                             onTriggered: sidebar.navigate("deleteLayout:" + layoutMenu.layoutName)
                         }
@@ -453,7 +334,7 @@ Item {
                 placeholderText: "e.g. Front only"
                 color: palette.text
                 selectedTextColor: palette.text
-                selectionColor: palette.accent
+                selectionColor: NxStyle.accent
                 background: Rectangle {
                     color: "#1A1A1A"
                     border.color: palette.border
@@ -496,43 +377,5 @@ Item {
             }
         }
         onOpened: layoutNameField.forceActiveFocus()
-    }
-
-    // Drag ghost
-    Rectangle {
-        id: dragGhost
-        visible: sidebar.dragging
-        width: Math.min(220, Math.max(130, ghostLabel.implicitWidth + 48))
-        height: 34
-        radius: 6
-        z: 100000
-        x: sidebar.ghostX
-        y: sidebar.ghostY
-        color: palette.ghostBg
-        border.color: palette.ghostBorder
-        border.width: 1
-
-        Row {
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.left: parent.left
-            anchors.leftMargin: 10
-            spacing: 8
-
-            Image {
-                width: 16
-                height: 16
-                anchors.verticalCenter: parent.verticalCenter
-                source: "qrc:/app/assets/icons/nx/cameras.svg"
-                fillMode: Image.PreserveAspectFit
-            }
-            Text {
-                id: ghostLabel
-                anchors.verticalCenter: parent.verticalCenter
-                text: sidebar.draggingCameraName
-                color: palette.text
-                font.pixelSize: 13
-                font.bold: true
-            }
-        }
     }
 }

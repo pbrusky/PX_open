@@ -30,9 +30,11 @@ CameraVideoItem::~CameraVideoItem()
 
 void CameraVideoItem::setQueue(QObject* q)
 {
-    if (m_queue)
-        disconnect(m_queue, nullptr, this, nullptr);
+    if (!m_queue.isNull())
+        disconnect(m_queue.data(), nullptr, this, nullptr);
 
+    // Invalidate callbacks queued by a previously connected FrameQueue.
+    m_queueGeneration.fetch_add(1);
     m_queue = q ? qobject_cast<FrameQueue*>(q) : nullptr;
 
     // Keep last image to avoid flashing
@@ -43,8 +45,8 @@ void CameraVideoItem::setQueue(QObject* q)
         emit hasFrameChanged();
     }
 
-    if (m_queue) {
-        connect(m_queue, &FrameQueue::frameReady,
+    if (!m_queue.isNull()) {
+        connect(m_queue.data(), &FrameQueue::frameReady,
                 this, &QQuickItem::update,
                 Qt::QueuedConnection);
     }
@@ -110,6 +112,22 @@ QImage CameraVideoItem::convertFrame(const AVFrame* frame)
     if (!m_swsContext)
         return QImage();
 
+    // Honour the frame's colour range and matrix. IP cameras and Frigate VOD
+    // clips often carry full-range BT.709 (yuvj420p); swscale otherwise treats
+    // them as limited range, which lifts blacks and makes the picture look
+    // washed out / ghosty compared with Frigate's web player.
+    const int srcRange = (source->color_range == AVCOL_RANGE_JPEG) ? 1 : 0;
+    int matrix = SWS_CS_DEFAULT;
+    if (source->colorspace == AVCOL_SPC_BT709)
+        matrix = SWS_CS_ITU709;
+    else if (source->colorspace == AVCOL_SPC_BT470BG
+             || source->colorspace == AVCOL_SPC_SMPTE170M)
+        matrix = SWS_CS_ITU601;
+    sws_setColorspaceDetails(m_swsContext,
+                             sws_getCoefficients(matrix), srcRange,
+                             sws_getCoefficients(SWS_CS_DEFAULT), 0,
+                             0, 1 << 16, 1 << 16);
+
     QImage img(source->width, source->height, QImage::Format_RGB32);
     if (img.isNull())
         return QImage();
@@ -134,10 +152,13 @@ QSGNode* CameraVideoItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*
     QSGSimpleTextureNode* node = static_cast<QSGSimpleTextureNode*>(oldNode);
 
     bool gotNewFrame = false;
+    const quint64 queueGeneration = m_queueGeneration.load();
 
-    if (m_queue) {
+    if (!m_queue.isNull()) {
+        FrameQueue* queue = m_queue.data();
+
         // Preferred path: AVFrame
-        AVFramePtr frame = m_queue->popFrame();
+        AVFramePtr frame = queue->popFrame();
         if (frame) {
             QImage img = convertFrame(frame.get());
             if (!img.isNull()) {
@@ -148,7 +169,7 @@ QSGNode* CameraVideoItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*
 
         // Fallback: old QImage path
         if (!gotNewFrame) {
-            QImage img = m_queue->popImage();
+            QImage img = queue->popImage();
             if (!img.isNull()) {
                 m_lastImage = img;
                 gotNewFrame = true;
@@ -161,7 +182,9 @@ QSGNode* CameraVideoItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*
             const bool first = !m_hasFrame;
             m_hasFrame = true;
 
-            QMetaObject::invokeMethod(this, [this, first]() {
+            QMetaObject::invokeMethod(this, [this, first, queueGeneration]() {
+                if (queueGeneration != m_queueGeneration.load())
+                    return;
                 if (first)
                     emit hasFrameChanged();
                 emit framePresented();
