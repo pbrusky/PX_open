@@ -1,10 +1,12 @@
 #include "FFmpegWorker.h"
 #include "FrameQueue.h"
+#include "LogService.h"
 
 #include <QDateTime>
 #include <QDebug>
 #include <QFileInfo>
 #include <QThread>
+#include <QUrl>
 
 #ifdef Q_OS_WIN
 #include <libavutil/hwcontext_d3d11va.h>
@@ -20,6 +22,21 @@ extern "C" {
 #include <libavutil/hwcontext.h>
 }
 
+static void logDecode(const QString& message)
+{
+    LogService::instance()->write(QStringLiteral("DECODE"), message);
+}
+
+static void logStream(const QString& message)
+{
+    LogService::instance()->write(QStringLiteral("STREAM"), message);
+}
+
+static void logStats(const QString& message)
+{
+    LogService::instance()->write(QStringLiteral("STATS"), message);
+}
+
 FFmpegWorker::FFmpegWorker(QObject* parent)
     : QObject(parent)
 {
@@ -28,6 +45,21 @@ FFmpegWorker::FFmpegWorker(QObject* parent)
         avformat_network_init();
         ffmpegInit = true;
     }
+
+    const auto safeUrl = [this]() {
+        return QUrl(m_url).toString(QUrl::RemoveUserInfo | QUrl::RemoveQuery);
+    };
+
+    connect(this, &FFmpegWorker::openInputOk, this,
+            [this, safeUrl]() { logStream(QStringLiteral("Input opened: ") + safeUrl()); });
+    connect(this, &FFmpegWorker::openInputFailed, this,
+            [this, safeUrl](const QString& reason) {
+        logStream(QStringLiteral("Open failed (%1): %2").arg(reason, safeUrl()));
+    });
+    connect(this, &FFmpegWorker::streamStarted, this,
+            [this, safeUrl]() { logStream(QStringLiteral("Stream started: ") + safeUrl()); });
+    connect(this, &FFmpegWorker::streamStopped, this,
+            [this, safeUrl]() { logStream(QStringLiteral("Stream stopped: ") + safeUrl()); });
 }
 
 FFmpegWorker::~FFmpegWorker()
@@ -143,6 +175,7 @@ enum AVPixelFormat FFmpegWorker::getHwFormat(AVCodecContext* ctx, const enum AVP
     }
 
     // No usable hardware output format for this camera/codec/profile.
+    logDecode(QStringLiteral("No HW pixel format offered by decoder; using software"));
     if (ctx->hw_device_ctx)
         av_buffer_unref(&ctx->hw_device_ctx);
     self->clearHw();
@@ -181,6 +214,11 @@ bool FFmpegWorker::openCodec(AVCodecContext** codecCtx,
                              bool tryHw)
 {
     if (tryHw) {
+        const QString streamInfo = QStringLiteral("%1 %2x%3")
+                                       .arg(QString::fromUtf8(codec->name ? codec->name : "?"),
+                                            QString::number(params->width),
+                                            QString::number(params->height));
+
         // Try every hardware path before falling back to software decoding.
         for (const HwCandidate& candidate : hwCandidates()) {
             AVCodecContext* ctx = avcodec_alloc_context3(codec);
@@ -193,17 +231,29 @@ bool FFmpegWorker::openCodec(AVCodecContext** codecCtx,
             }
             configureCodecContext(ctx, m_highQuality);
 
-            if (!initHwDevice(ctx, candidate) ||
-                avcodec_open2(ctx, codec, nullptr) < 0) {
+            if (!initHwDevice(ctx, candidate)) {
+                logDecode(QStringLiteral("HW device %1 failed for %2")
+                              .arg(QString::fromUtf8(candidate.name), streamInfo));
                 avcodec_free_context(&ctx);
                 clearHw();
                 continue;
             }
 
+            if (avcodec_open2(ctx, codec, nullptr) < 0) {
+                logDecode(QStringLiteral("HW codec open failed on %1 for %2")
+                              .arg(QString::fromUtf8(candidate.name), streamInfo));
+                avcodec_free_context(&ctx);
+                clearHw();
+                continue;
+            }
+
+            logDecode(QStringLiteral("Decoding %1 with %2")
+                          .arg(streamInfo, QString::fromUtf8(candidate.name)));
             *codecCtx = ctx;
             return true;
         }
 
+        logDecode(QStringLiteral("No HW path succeeded for %1; using software").arg(streamInfo));
         clearHw();
     }
 
@@ -254,6 +304,11 @@ void FFmpegWorker::updateStats(AVFormatContext* fmtCtx,
         m_codec = QString::fromUtf8(codecCtx->codec->name) + (m_usingHw ? " (HW)" : " (SW)");
     else
         m_codec.clear();
+
+    logStats(QStringLiteral("Stats %1: %2, %3 fps, %4 kbps, %5")
+                 .arg(QUrl(m_url).toString(QUrl::RemoveUserInfo | QUrl::RemoveQuery),
+                      m_resolution, QString::number(m_fps),
+                      QString::number(m_bitrateKbps), m_codec));
 
     emit statsChanged();
     emit statsUpdated(m_resolution, m_fps, m_bitrateKbps, m_codec);
@@ -457,8 +512,12 @@ void FFmpegWorker::decodeLoop()
 
             // A decoder can silently fall back to software when hwaccel setup
             // fails; report the format actually produced, not the requested one.
-            if (m_usingHw && frame->format != m_hwPixFmt)
+            if (m_usingHw && frame->format != m_hwPixFmt) {
+                logDecode(QStringLiteral("Decoder produced a software frame (format %1); "
+                                         "reporting software decoding")
+                              .arg(QString::number(frame->format)));
                 m_usingHw = false;
+            }
 
             // Always push AVFrame (preferred path)
             FrameQueue* outputQueue = m_queue.load();

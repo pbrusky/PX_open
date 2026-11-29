@@ -9,6 +9,7 @@ Item {
     objectName: "SettingsPopup"
 
     property var mainWindow
+    property var logServiceObj: (typeof logService !== "undefined") ? logService : null
     signal closeRequested()
 
     anchors.fill: parent
@@ -18,6 +19,76 @@ Item {
         id: appSettings
         category: "general"
         property bool restoreLastFullscreen: false
+    }
+
+    component CheckRow: RowLayout {
+        id: checkRow
+        property bool checked: false
+        property string label: ""
+        property string description: ""
+        signal toggled()
+
+        Layout.fillWidth: true
+        spacing: 12
+
+        Rectangle {
+            Layout.preferredWidth: 20
+            Layout.preferredHeight: 20
+            radius: 2
+            color: checkRow.checked ? NxStyle.accent : NxStyle.surface
+            border.color: checkRow.checked ? NxStyle.accentHover : NxStyle.borderStrong
+            border.width: 1
+
+            Text {
+                anchors.centerIn: parent
+                text: "✓"
+                color: "white"
+                font.pixelSize: 14
+                font.bold: true
+                visible: checkRow.checked
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                anchors.margins: -4
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    checkRow.checked = !checkRow.checked
+                    checkRow.toggled()
+                }
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 2
+
+            Text {
+                text: checkRow.label
+                color: NxStyle.text
+                font.pixelSize: 13
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        checkRow.checked = !checkRow.checked
+                        checkRow.toggled()
+                    }
+                }
+            }
+
+            Text {
+                visible: checkRow.description !== ""
+                text: checkRow.description
+                color: NxStyle.textMuted
+                font.pixelSize: 11
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+        }
     }
 
     // Dim the rest of the window, like AboutPopup.
@@ -33,8 +104,8 @@ Item {
 
     Rectangle {
         id: container
-        width: Math.min(560, settingsPopup.mainWindow ? settingsPopup.mainWindow.width - 40 : 560)
-        height: 320
+        width: Math.min(600, settingsPopup.mainWindow ? settingsPopup.mainWindow.width - 40 : 600)
+        height: 500
         radius: 8
         color: NxStyle.surfaceAlt
         border.color: NxStyle.borderStrong
@@ -82,52 +153,124 @@ Item {
                 color: NxStyle.border
             }
 
-            // Kiosk mode
-            RowLayout {
+            TabBar {
+                id: settingsTabs
                 Layout.fillWidth: true
-                spacing: 12
+                TabButton { text: "General" }
+                TabButton { text: "Logging" }
+            }
 
-                Rectangle {
-                    Layout.preferredWidth: 20
-                    Layout.preferredHeight: 20
-                    radius: 2
-                    color: appSettings.restoreLastFullscreen ? NxStyle.accent : NxStyle.surface
-                    border.color: appSettings.restoreLastFullscreen ? NxStyle.accentHover : NxStyle.borderStrong
-                    border.width: 1
+            StackLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                currentIndex: settingsTabs.currentIndex
 
-                    Text {
-                        anchors.centerIn: parent
-                        text: "✓"
-                        color: "white"
-                        font.pixelSize: 14
-                        font.bold: true
-                        visible: appSettings.restoreLastFullscreen
-                    }
-
-                    MouseArea {
+                // ---- General ----
+                Item {
+                    ColumnLayout {
                         anchors.fill: parent
-                        anchors.margins: -4
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: appSettings.restoreLastFullscreen = !appSettings.restoreLastFullscreen
+                        spacing: 16
+
+                        CheckRow {
+                            checked: appSettings.restoreLastFullscreen
+                            label: "Open last view in fullscreen on startup (Kiosk Mode)"
+                            onToggled: appSettings.restoreLastFullscreen = !appSettings.restoreLastFullscreen
+                        }
+
+                        Item { Layout.fillHeight: true }
                     }
                 }
 
-                Text {
-                    text: "Open last view in fullscreen on startup (Kiosk Mode)"
-                    color: NxStyle.text
-                    font.pixelSize: 13
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-
-                    MouseArea {
+                // ---- Logging ----
+                Item {
+                    ColumnLayout {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: appSettings.restoreLastFullscreen = !appSettings.restoreLastFullscreen
+                        spacing: 12
+
+                        CheckRow {
+                            checked: logServiceObj ? logServiceObj.enabled : false
+                            label: "Enable troubleshooting log"
+                            description: "Writes diagnostic messages to a text file."
+                            onToggled: {
+                                if (logServiceObj)
+                                    logServiceObj.enabled = !logServiceObj.enabled
+                            }
+                        }
+
+                        Text {
+                            text: "Log categories"
+                            color: NxStyle.textMuted
+                            font.pixelSize: 12
+                            font.bold: true
+                        }
+
+                        CheckRow {
+                            checked: logServiceObj ? logServiceObj.logDecode : false
+                            label: "Hardware decoding"
+                            description: "Decoder selection, fallbacks, and HW device failures."
+                            onToggled: {
+                                if (logServiceObj)
+                                    logServiceObj.logDecode = !logServiceObj.logDecode
+                            }
+                        }
+
+                        CheckRow {
+                            checked: logServiceObj ? logServiceObj.logStream : false
+                            label: "Stream events"
+                            description: "Inputs opened, open failures, and stream start/stop."
+                            onToggled: {
+                                if (logServiceObj)
+                                    logServiceObj.logStream = !logServiceObj.logStream
+                            }
+                        }
+
+                        CheckRow {
+                            checked: logServiceObj ? logServiceObj.logStats : false
+                            label: "Statistics"
+                            description: "Per-second resolution, FPS, bitrate, and codec updates."
+                            onToggled: {
+                                if (logServiceObj)
+                                    logServiceObj.logStats = !logServiceObj.logStats
+                            }
+                        }
+
+                        CheckRow {
+                            checked: logServiceObj ? logServiceObj.logDiscovery : false
+                            label: "Server discovery"
+                            description: "Frigate servers found on the network."
+                            onToggled: {
+                                if (logServiceObj)
+                                    logServiceObj.logDiscovery = !logServiceObj.logDiscovery
+                            }
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Log file: " + (logServiceObj ? logServiceObj.filePath : "")
+                            color: NxStyle.textMuted
+                            font.pixelSize: 11
+                            wrapMode: Text.WordWrap
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Button {
+                                text: "Open log file"
+                                onClicked: { if (logServiceObj) logServiceObj.openLogFile() }
+                            }
+
+                            Button {
+                                text: "Clear log"
+                                onClicked: { if (logServiceObj) logServiceObj.clearLog() }
+                            }
+
+                            Item { Layout.fillWidth: true }
+                        }
                     }
                 }
             }
-
-            Item { Layout.fillHeight: true }
 
             RowLayout {
                 Layout.fillWidth: true

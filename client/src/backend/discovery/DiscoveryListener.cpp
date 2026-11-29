@@ -1,4 +1,5 @@
 #include "DiscoveryListener.h"
+#include "LogService.h"
 
 #include <QUdpSocket>
 #include <QNetworkDatagram>
@@ -83,6 +84,10 @@ void DiscoveryListener::processPendingDatagrams()
         QString senderIp = senderAddr.toString();
         if (senderIp.startsWith(QLatin1String("::ffff:")))
             senderIp = senderIp.mid(7);
+
+        LogService::instance()->write(QStringLiteral("DISCOVERY"),
+                                      QStringLiteral("Server found: %1 at %2:%3 (%4)")
+                                          .arg(name, senderIp, QString::number(port), type));
 
         emit serverFound(name,
                          senderIp,

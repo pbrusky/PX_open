@@ -32,6 +32,7 @@
 
 #include "FullscreenHelper.h"
 #include "AboutInfo.h"
+#include "LogService.h"
 
 #ifdef Q_OS_WIN
 #  include <windows.h>
@@ -196,6 +197,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("frigate", frigateApi);
     engine.rootContext()->setContextProperty("discovery", discoveryProxy);
     engine.rootContext()->setContextProperty("frigateStream", frigateStream);
+    engine.rootContext()->setContextProperty("logService", LogService::instance());
 
     engine.load(QUrl("qrc:/app/resources/qml/MainWindow.qml"));
     if (engine.rootObjects().isEmpty())

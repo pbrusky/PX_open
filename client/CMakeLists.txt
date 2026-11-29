@@ -97,6 +97,7 @@ qt_add_executable(px_open
     src/ui/FrameItem.cpp
     src/ui/FullscreenHelper.cpp
     src/ui/AboutInfo.cpp
+    src/ui/LogService.cpp
 
     ${APP_RESOURCES}
 )
