@@ -166,6 +166,11 @@ Item {
                 value: AboutInfo.qtVersion
             }
 
+            InfoRow {
+                label: "FFmpeg:"
+                value: AboutInfo.ffmpegVersion
+            }
+
             Rectangle {
                 width: parent.width
                 height: 1

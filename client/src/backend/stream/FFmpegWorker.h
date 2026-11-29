@@ -36,6 +36,7 @@ public:
     void setFrameQueue(FrameQueue* queue);
     void setHighQuality(bool enabled);
     void setCameraName(const QString& name);
+    void setSoftwareOnly(bool enabled) { m_softwareOnly = enabled; }
     void setEmitRgb(bool enabled);
     void setStartOffsetSec(qint64 sec);
 
@@ -100,6 +101,7 @@ private:
     bool m_testMode = false;
     bool m_highQuality = false;
     bool m_emitRgb = true;
+    bool m_softwareOnly = false;
     bool m_usingHw = false;
     bool m_hwActiveLogged = false;
     qint64 m_startOffsetSec = 0;

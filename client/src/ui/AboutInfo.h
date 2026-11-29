@@ -10,6 +10,7 @@ class AboutInfo : public QObject {
     Q_PROPERTY(bool gpusLoading READ gpusLoading NOTIFY gpusLoadingChanged)
     Q_PROPERTY(QString graphicsApi READ graphicsApi CONSTANT)
     Q_PROPERTY(QString qtVersion READ qtVersion CONSTANT)
+    Q_PROPERTY(QString ffmpegVersion READ ffmpegVersion CONSTANT)
     Q_PROPERTY(QString osName READ osName CONSTANT)
     Q_PROPERTY(QString cpuName READ cpuName NOTIFY cpuNameChanged)
     Q_PROPERTY(bool cpuLoading READ cpuLoading NOTIFY cpuLoadingChanged)
@@ -25,6 +26,7 @@ public:
     QString graphicsApi() const;
 
     QString qtVersion() const;
+    QString ffmpegVersion() const;
     QString osName() const;
     QString cpuName() const { return m_cpuName; }
     bool cpuLoading() const { return m_cpuLoading; }

@@ -6,6 +6,7 @@
 #include "FrigatePlayback.h"
 #include "FrigateOnvif.h"
 
+#include <QCoreApplication>
 #include <QProcess>
 #include <QDebug>
 #include <QNetworkAccessManager>
@@ -559,7 +560,8 @@ void FrigateAPI::exportClip(const QString& cameraId, qint64 startSec, qint64 end
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                      QNetworkRequest::NoLessSafeRedirectPolicy);
     req.setRawHeader("Accept-Encoding", "identity");
-    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("PX-Open/1.0.9"));
+    req.setHeader(QNetworkRequest::UserAgentHeader,
+                  QStringLiteral("PX-Open/") + QCoreApplication::applicationVersion());
 
     m_exportReply = m_exportNet->get(req);
 

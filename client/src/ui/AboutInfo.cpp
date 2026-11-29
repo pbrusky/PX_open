@@ -11,6 +11,10 @@
 #include <QPointer>
 #include <QSettings>
 
+extern "C" {
+#include <libavutil/avutil.h>
+}
+
 #ifdef Q_OS_WIN
 #  include <windows.h>
 #else
@@ -267,6 +271,12 @@ QString AboutInfo::graphicsApi() const
 QString AboutInfo::qtVersion() const
 {
     return QString::fromLatin1(qVersion());
+}
+
+QString AboutInfo::ffmpegVersion() const
+{
+    const char* version = av_version_info();
+    return version ? QString::fromUtf8(version) : QStringLiteral("unknown");
 }
 
 QString AboutInfo::osName() const
