@@ -465,7 +465,7 @@ void FFmpegWorker::decodeLoop()
     }
 
     AVCodecContext* codecCtx = nullptr;
-    if (!openCodec(&codecCtx, codec, params, true) || !codecCtx) {
+    if (!openCodec(&codecCtx, codec, params, !m_softwareOnly) || !codecCtx) {
         avformat_close_input(&fmtCtx);
         emit openInputFailed(QStringLiteral("Failed to open codec"));
         emit finished();

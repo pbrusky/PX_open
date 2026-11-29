@@ -145,6 +145,11 @@ Item {
         anchors.fill: parent
         queue: frameQueue
         visible: frameQueue !== null
+
+        onHardwareFrameTransferFailed: {
+            if (frigateRef && typeof frigateRef.disableHardwareForCamera === "function")
+                frigateRef.disableHardwareForCamera(tile.cameraName)
+        }
     }
 
     Rectangle {

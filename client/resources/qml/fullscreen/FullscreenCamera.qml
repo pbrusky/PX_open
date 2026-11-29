@@ -100,6 +100,13 @@ Item {
         opacity: root.playbackReady ? 1.0 : 0.0
         queue: root.playbackQueue
 
+        onHardwareFrameTransferFailed: {
+            if (frigateRef && typeof frigateRef.disableHardwareForCamera === "function") {
+                var id = root.cameraId !== "" ? root.cameraId : root.cameraName
+                frigateRef.disableHardwareForCamera(id)
+            }
+        }
+
         onFramePresented: {
             if (root.isPlayback && !root.playbackReady)
                 root.markPlaybackReady()

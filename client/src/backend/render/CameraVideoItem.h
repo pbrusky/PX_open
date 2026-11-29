@@ -33,6 +33,7 @@ signals:
     void queueChanged();
     void hasFrameChanged();
     void framePresented();
+    void hardwareFrameTransferFailed();
 
 protected:
     QSGNode* updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*) override;

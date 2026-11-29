@@ -82,6 +82,7 @@ QImage CameraVideoItem::convertFrame(const AVFrame* frame)
         if (av_hwframe_transfer_data(softwareFrame.get(), frame, 0) < 0) {
             if (!m_hwTransferFailedLogged) {
                 m_hwTransferFailedLogged = true;
+                emit hardwareFrameTransferFailed();
                 LogService::instance()->write(
                     QStringLiteral("DECODE"),
                     QStringLiteral("Hardware frame transfer failed (format %1); "

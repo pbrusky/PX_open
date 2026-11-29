@@ -453,6 +453,12 @@ bool FrigateAPI::cameraUsingHw(const QString& cameraName, bool fullscreen) const
     return m_streamManager ? m_streamManager->cameraUsingHw(cameraName, fullscreen) : false;
 }
 
+void FrigateAPI::disableHardwareForCamera(const QString& cameraName)
+{
+    if (m_streamManager)
+        m_streamManager->disableHardwareForCamera(cameraName);
+}
+
 bool FrigateAPI::isFullscreenTrueMain(const QString& cameraName) const
 {
     return m_streamManager ? m_streamManager->isFullscreenTrueMain(cameraName) : false;

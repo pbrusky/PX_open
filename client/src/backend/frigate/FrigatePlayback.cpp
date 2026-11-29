@@ -9,6 +9,7 @@
 #include <QMetaObject>
 #include <QNetworkRequest>
 #include <QNetworkReply>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QDir>
 #include <QFile>
@@ -738,6 +739,10 @@ void FrigatePlayback::startUrlWorker(const QString& cameraId, int gen, const QSt
     FFmpegWorker* worker = new FFmpegWorker(nullptr);
     worker->setUrl(url);
     worker->setCameraName(cameraId + QStringLiteral(" (playback)"));
+    QSettings settings(QSettings::NativeFormat, QSettings::UserScope,
+                       QStringLiteral("PXOpen"), QStringLiteral("PX Open"));
+    worker->setSoftwareOnly(settings.value(QStringLiteral("stream/softwareDecodeCameras"),
+                                           QStringList()).toStringList().contains(cameraId));
     worker->setFrameQueue(queue);
     // Match fullscreen live: full resolution decode (up to 4K), not 720p cap
     worker->setHighQuality(true);

@@ -48,6 +48,7 @@ public:
     Q_INVOKABLE QString cameraCodec(const QString& cameraName, bool fullscreen = false) const;
     Q_INVOKABLE QString cameraHwDevice(const QString& cameraName, bool fullscreen = false) const;
     Q_INVOKABLE bool cameraUsingHw(const QString& cameraName, bool fullscreen = false) const;
+    Q_INVOKABLE void disableHardwareForCamera(const QString& cameraName);
 
     Q_INVOKABLE bool isFullscreenTrueMain(const QString& cameraName) const;
 
@@ -104,6 +105,7 @@ private:
     QHash<QString, QString> m_statCodec;
     QHash<QString, QString> m_statHwDevice;
     QHash<QString, bool>    m_statUsingHw;
+    QSet<QString>           m_softwareOnlyCameras;
 };
 
 #endif

@@ -4,6 +4,7 @@
 
 #include <QDebug>
 #include <QPointer>
+#include <QSettings>
 #include <QVariant>
 #include <QSet>
 #include <QThread>
@@ -19,6 +20,11 @@ QString FrigateStreamManager::statsKey(const QString& cameraName, bool fullscree
 FrigateStreamManager::FrigateStreamManager(QObject* parent)
     : QObject(parent)
 {
+    QSettings settings(QSettings::NativeFormat, QSettings::UserScope,
+                       QStringLiteral("PXOpen"), QStringLiteral("PX Open"));
+    const QStringList saved = settings.value(
+        QStringLiteral("stream/softwareDecodeCameras"), QStringList()).toStringList();
+    m_softwareOnlyCameras = QSet<QString>(saved.begin(), saved.end());
 }
 
 FrigateStreamManager::~FrigateStreamManager()
@@ -172,6 +178,7 @@ void FrigateStreamManager::startGridWorker(const QString& cameraName,
     FFmpegWorker* worker = new FFmpegWorker(nullptr);
     worker->setUrl(url);
     worker->setCameraName(cameraName);
+    worker->setSoftwareOnly(m_softwareOnlyCameras.contains(cameraName));
     worker->setFrameQueue(queue);
     worker->setHighQuality(false);
     m_workers.insert(cameraName, worker);
@@ -282,6 +289,7 @@ void FrigateStreamManager::startFullscreenWorker(const QString& cameraName,
     FFmpegWorker* worker = new FFmpegWorker(nullptr);
     worker->setUrl(url);
     worker->setCameraName(cameraName + QStringLiteral(" (fullscreen)"));
+    worker->setSoftwareOnly(m_softwareOnlyCameras.contains(cameraName));
     worker->setFrameQueue(queue);
     worker->setHighQuality(true);
     m_fullscreenWorkers.insert(cameraName, worker);
@@ -627,4 +635,27 @@ QString FrigateStreamManager::cameraHwDevice(const QString& cameraName, bool ful
 bool FrigateStreamManager::cameraUsingHw(const QString& cameraName, bool fullscreen) const
 {
     return m_statUsingHw.value(statsKey(cameraName, fullscreen), false);
+}
+
+void FrigateStreamManager::disableHardwareForCamera(const QString& cameraName)
+{
+    if (cameraName.isEmpty())
+        return;
+
+    if (!m_softwareOnlyCameras.contains(cameraName)) {
+        m_softwareOnlyCameras.insert(cameraName);
+        QSettings settings(QSettings::NativeFormat, QSettings::UserScope,
+                           QStringLiteral("PXOpen"), QStringLiteral("PX Open"));
+        settings.setValue(QStringLiteral("stream/softwareDecodeCameras"),
+                          QStringList(m_softwareOnlyCameras.values()));
+        settings.sync();
+    }
+
+    const bool hadGrid = m_queues.contains(cameraName);
+    const bool hadFullscreen = m_fullscreenQueues.contains(cameraName);
+    stopStream(cameraName);
+    if (hadGrid)
+        getQueue(cameraName);
+    if (hadFullscreen)
+        getFullscreenQueue(cameraName);
 }
