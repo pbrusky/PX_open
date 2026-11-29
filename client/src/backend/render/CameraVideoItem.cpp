@@ -30,8 +30,8 @@ CameraVideoItem::~CameraVideoItem()
 
 void CameraVideoItem::setQueue(QObject* q)
 {
-    if (m_queue)
-        disconnect(m_queue, nullptr, this, nullptr);
+    if (!m_queue.isNull())
+        disconnect(m_queue.data(), nullptr, this, nullptr);
 
     // Invalidate callbacks queued by a previously connected FrameQueue.
     m_queueGeneration.fetch_add(1);
@@ -45,8 +45,8 @@ void CameraVideoItem::setQueue(QObject* q)
         emit hasFrameChanged();
     }
 
-    if (m_queue) {
-        connect(m_queue, &FrameQueue::frameReady,
+    if (!m_queue.isNull()) {
+        connect(m_queue.data(), &FrameQueue::frameReady,
                 this, &QQuickItem::update,
                 Qt::QueuedConnection);
     }
@@ -154,9 +154,11 @@ QSGNode* CameraVideoItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*
     bool gotNewFrame = false;
     const quint64 queueGeneration = m_queueGeneration.load();
 
-    if (m_queue) {
+    if (!m_queue.isNull()) {
+        FrameQueue* queue = m_queue.data();
+
         // Preferred path: AVFrame
-        AVFramePtr frame = m_queue->popFrame();
+        AVFramePtr frame = queue->popFrame();
         if (frame) {
             QImage img = convertFrame(frame.get());
             if (!img.isNull()) {
@@ -167,7 +169,7 @@ QSGNode* CameraVideoItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*
 
         // Fallback: old QImage path
         if (!gotNewFrame) {
-            QImage img = m_queue->popImage();
+            QImage img = queue->popImage();
             if (!img.isNull()) {
                 m_lastImage = img;
                 gotNewFrame = true;

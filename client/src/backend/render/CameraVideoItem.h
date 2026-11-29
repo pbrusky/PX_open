@@ -1,7 +1,10 @@
 #pragma once
 
+#include "FrameQueue.h"
+
 #include <QQuickItem>
 #include <QImage>
+#include <QPointer>
 
 #include <atomic>
 
@@ -9,7 +12,6 @@ extern "C" {
 #include <libavutil/frame.h>
 }
 
-class FrameQueue;
 struct SwsContext;
 
 class CameraVideoItem : public QQuickItem
@@ -22,7 +24,7 @@ public:
     explicit CameraVideoItem(QQuickItem* parent = nullptr);
     ~CameraVideoItem() override;
 
-    QObject* queue() const { return reinterpret_cast<QObject*>(m_queue); }
+    QObject* queue() const { return m_queue.data(); }
     void setQueue(QObject* q);
 
     bool hasFrame() const { return m_hasFrame; }
@@ -38,7 +40,7 @@ protected:
 private:
     QImage convertFrame(const AVFrame* frame);
 
-    FrameQueue* m_queue = nullptr;
+    QPointer<FrameQueue> m_queue;
     QImage m_lastImage;
     qint64 m_lastPaintMs = 0;
     bool m_hasFrame = false;
