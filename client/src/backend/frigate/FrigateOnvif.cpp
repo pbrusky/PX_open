@@ -172,7 +172,11 @@ void FrigateOnvif::pollOnvifProgress()
         if (obj.value("status").toString() != QStringLiteral("running")) {
             m_progressTimer->stop();
             m_onvifJobId.clear();
-            emit onvifDevicesDiscovered(onvifDevicesFromJson(obj));
+            const QString error = obj.value("error").toString();
+            if (!error.isEmpty())
+                emit onvifError(error);
+            else
+                emit onvifDevicesDiscovered(onvifDevicesFromJson(obj));
         }
     });
 }

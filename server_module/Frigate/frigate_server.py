@@ -52,6 +52,30 @@ def _onvif_progress_lines():
         return []
 
 
+def _prune_onvif_jobs_locked():
+    """Called with _onvif_jobs_lock held."""
+    now = time.time()
+    for job_id, job in list(_onvif_jobs.items()):
+        if job.get("status") == "done" and now - job.get("finished", 0) > 600:
+            del _onvif_jobs[job_id]
+
+    done = [jid for jid, job in _onvif_jobs.items() if job.get("status") == "done"]
+    if len(done) > 10:
+        for job_id in done[:-10]:
+            del _onvif_jobs[job_id]
+
+
+def _finish_onvif_job(job_id, devices=None, error=""):
+    with _onvif_jobs_lock:
+        job = _onvif_jobs.get(job_id)
+        if job is None:
+            return
+        job["status"] = "done"
+        job["devices"] = devices or []
+        job["error"] = error
+        job["finished"] = time.time()
+
+
 def _run_onvif_job(job_id, prefix, username, password):
     try:
         script_path = Path(__file__).with_name("onvif_scan.py")
@@ -67,25 +91,13 @@ def _run_onvif_job(job_id, prefix, username, password):
             print("[ONVIF Scanner] Stderr:", result.stderr.strip())
         devices = json.loads(result.stdout.strip() or "[]")
         print(f"[ONVIF] Job {job_id} found {len(devices)} device(s)")
-        with _onvif_jobs_lock:
-            job = _onvif_jobs.get(job_id)
-            if job is not None:
-                job["status"] = "done"
-                job["devices"] = devices
+        _finish_onvif_job(job_id, devices)
     except subprocess.TimeoutExpired:
         print(f"[ONVIF] Job {job_id} timed out")
-        with _onvif_jobs_lock:
-            job = _onvif_jobs.get(job_id)
-            if job is not None:
-                job["status"] = "done"
-                job["error"] = "scanner timed out"
+        _finish_onvif_job(job_id, error="scanner timed out")
     except Exception as e:
         print(f"[ONVIF] Job {job_id} error: {e}")
-        with _onvif_jobs_lock:
-            job = _onvif_jobs.get(job_id)
-            if job is not None:
-                job["status"] = "done"
-                job["error"] = str(e)
+        _finish_onvif_job(job_id, error=str(e))
 
 
 def get_onvif_scan_prefix() -> str:
@@ -201,6 +213,7 @@ class VMSHandler(http.server.BaseHTTPRequestHandler):
 
                 job_id = uuid.uuid4().hex
                 with _onvif_jobs_lock:
+                    _prune_onvif_jobs_locked()
                     _onvif_jobs[job_id] = {
                         "status": "running",
                         "devices": [],

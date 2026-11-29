@@ -87,7 +87,6 @@ qt_add_executable(px_open
     # Backend: stream
     src/backend/stream/FrameQueue.cpp
     src/backend/stream/FFmpegWorker.cpp
-    src/backend/stream/FrameData.cpp
 
     # Backend: render
     src/backend/render/CameraVideoItem.cpp
