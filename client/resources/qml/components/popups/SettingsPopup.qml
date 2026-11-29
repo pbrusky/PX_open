@@ -12,6 +12,15 @@ Item {
     property var logServiceObj: (typeof logService !== "undefined") ? logService : null
     signal closeRequested()
 
+    Component.onCompleted: { if (logServiceObj) logServiceObj.refreshLogSize() }
+
+    Timer {
+        interval: 2000
+        repeat: true
+        running: settingsTabs.currentIndex === 1 && logServiceObj !== null
+        onTriggered: { if (logServiceObj) logServiceObj.refreshLogSize() }
+    }
+
     anchors.fill: parent
     z: 999999
 
@@ -252,6 +261,13 @@ Item {
                             wrapMode: Text.WordWrap
                         }
 
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Log size: " + (logServiceObj ? logServiceObj.logSize : "—")
+                            color: NxStyle.textMuted
+                            font.pixelSize: 11
+                        }
+
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 8
@@ -263,7 +279,12 @@ Item {
 
                             Button {
                                 text: "Clear log"
-                                onClicked: { if (logServiceObj) logServiceObj.clearLog() }
+                                onClicked: {
+                                    if (logServiceObj) {
+                                        logServiceObj.clearLog()
+                                        logServiceObj.refreshLogSize()
+                                    }
+                                }
                             }
 
                             Item { Layout.fillWidth: true }

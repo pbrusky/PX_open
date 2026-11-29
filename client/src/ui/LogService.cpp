@@ -126,3 +126,19 @@ void LogService::openLogFile()
 {
     QDesktopServices::openUrl(QUrl::fromLocalFile(m_filePath));
 }
+
+QString LogService::logSize() const
+{
+    QMutexLocker locker(&m_mutex);
+    const qint64 bytes = QFileInfo(m_filePath).size();
+    if (bytes < 1024)
+        return QStringLiteral("%1 B").arg(bytes);
+    if (bytes < 1024 * 1024)
+        return QStringLiteral("%1 KB").arg(double(bytes) / 1024.0, 0, 'f', 1);
+    return QStringLiteral("%1 MB").arg(double(bytes) / (1024.0 * 1024.0), 0, 'f', 1);
+}
+
+void LogService::refreshLogSize()
+{
+    emit logSizeChanged();
+}

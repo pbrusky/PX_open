@@ -14,6 +14,7 @@ class LogService : public QObject
     Q_PROPERTY(bool logStats READ logStats WRITE setLogStats NOTIFY optionsChanged)
     Q_PROPERTY(bool logDiscovery READ logDiscovery WRITE setLogDiscovery NOTIFY optionsChanged)
     Q_PROPERTY(QString filePath READ filePath CONSTANT)
+    Q_PROPERTY(QString logSize READ logSize NOTIFY logSizeChanged)
 
 public:
     static LogService* instance();
@@ -26,6 +27,7 @@ public:
     bool logStats() const { return m_logStats; }
     bool logDiscovery() const { return m_logDiscovery; }
     QString filePath() const { return m_filePath; }
+    QString logSize() const;
 
     // Safe to call from worker threads. Writes only when the master switch and
     // the matching category are enabled.
@@ -40,10 +42,12 @@ public slots:
 
     Q_INVOKABLE void clearLog();
     Q_INVOKABLE void openLogFile();
+    Q_INVOKABLE void refreshLogSize();
 
 signals:
     void enabledChanged();
     void optionsChanged();
+    void logSizeChanged();
 
 private:
     void setOption(const QString& key, bool value);

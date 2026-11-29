@@ -33,17 +33,18 @@ Item {
     }
 
     function decodeLabel(name, fullscreen) {
-        if (!frigateRef || typeof frigateRef.cameraCodec !== "function")
+        if (!frigateRef || typeof frigateRef.cameraUsingHw !== "function")
             return ""
-        var codec = frigateRef.cameraCodec(name, fullscreen) || ""
-        if (codec.indexOf("(SW)") !== -1)
-            return "Software"
-        if (codec.indexOf("(HW)") !== -1) {
+        var hasStats = (typeof frigateRef.cameraCodec === "function")
+                       && (frigateRef.cameraCodec(name, fullscreen) || "") !== ""
+        if (!hasStats)
+            return ""
+        if (frigateRef.cameraUsingHw(name, fullscreen)) {
             var device = (typeof frigateRef.cameraHwDevice === "function")
                          ? (frigateRef.cameraHwDevice(name, fullscreen) || "") : ""
             return device !== "" ? device : "Hardware"
         }
-        return ""
+        return "Software"
     }
 
     function refresh() {
@@ -89,6 +90,7 @@ Item {
         function onCamerasLoaded(cameras) { statusPopup.refresh() }
         function onCameraStatsChanged(name, resolution, fps, bitrateKbps, codec) { statusPopup.refresh() }
         function onCameraHwDeviceChanged(name, device) { statusPopup.refresh() }
+        function onCameraUsingHwChanged(name, usingHw) { statusPopup.refresh() }
         function onCameraOnline(name) {
             var ex = Object.assign({}, statusPopup.onlineState)
             ex[norm(name)] = true

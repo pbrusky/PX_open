@@ -32,12 +32,13 @@ Item {
         var device = (typeof root.frigateRef.cameraHwDevice === "function")
                      ? (root.frigateRef.cameraHwDevice(name, true) || "") : ""
         root.codecText = codec.replace(/ \((HW|SW)\)/, "").toUpperCase()
-        if (codec.indexOf("(HW)") !== -1)
-            root.decodeText = device !== "" ? device : "Hardware"
-        else if (codec.indexOf("(SW)") !== -1)
-            root.decodeText = "Software"
-        else
+        if (codec === "")
             root.decodeText = "—"
+        else if ((typeof root.frigateRef.cameraUsingHw === "function")
+                 && root.frigateRef.cameraUsingHw(name, true))
+            root.decodeText = device !== "" ? device : "Hardware"
+        else
+            root.decodeText = "Software"
         root.resolutionText = (typeof root.frigateRef.cameraResolution === "function")
                               ? (root.frigateRef.cameraResolution(name, true) || "") : ""
         root.fpsValue = (typeof root.frigateRef.cameraFps === "function")

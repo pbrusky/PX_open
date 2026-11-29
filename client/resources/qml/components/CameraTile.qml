@@ -20,6 +20,7 @@ Item {
     property int bitrateKbps: 0
     property string codec: ""
     property string hwDevice: ""
+    property bool usingHw: false
     property string streamType: ""
     property bool infoPanelVisible: false
 
@@ -40,9 +41,9 @@ Item {
     }
 
     function decodeLabel() {
-        if (codec.indexOf("(HW)") !== -1)
+        if (usingHw)
             return hwDevice !== "" ? hwDevice : "Hardware"
-        if (codec.indexOf("(SW)") !== -1)
+        if (codec !== "")
             return "Software"
         return "—"
     }
@@ -65,6 +66,7 @@ Item {
             tile.bitrateKbps = 0
             tile.codec = ""
             tile.hwDevice = ""
+            tile.usingHw = false
         }
     }
 
@@ -82,6 +84,8 @@ Item {
                 codec = frigateRef.cameraCodec(cameraName) || ""
             if (typeof frigateRef.cameraHwDevice === "function")
                 hwDevice = frigateRef.cameraHwDevice(cameraName) || ""
+            if (typeof frigateRef.cameraUsingHw === "function")
+                usingHw = !!frigateRef.cameraUsingHw(cameraName)
         } catch (e) {}
     }
 
@@ -99,6 +103,10 @@ Item {
         function onCameraHwDeviceChanged(name, device) {
             if (name === cameraName)
                 hwDevice = device || ""
+        }
+        function onCameraUsingHwChanged(name, hw) {
+            if (name === cameraName)
+                usingHw = !!hw
         }
         function onMotionActivityLoaded(camId, points) {
             if (camId === cameraName && points && points.length)
@@ -240,6 +248,7 @@ Item {
         fps: tile.fps
         bitrateKbps: tile.bitrateKbps
         codec: tile.codec
+        usingHw: tile.usingHw
         isOnline: tile.isOnline
         selected: mainWindow && mainWindow.selectedCameraId === tile.cameraName
         onInfoRequested: {

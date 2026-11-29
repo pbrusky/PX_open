@@ -11,6 +11,7 @@ Item {
     property real fps: 0
     property int bitrateKbps: 0
     property string codec: ""
+    property bool usingHw: false
     property bool isOnline: true
     property bool selected: false
 
@@ -20,10 +21,8 @@ Item {
     readonly property color plate: "#000000E6"
     readonly property color plateText: "#F1F3F5"
 
-    // FFmpegWorker appends " (HW)" or " (SW)" to the codec name based on the
-    // decoder actually selected for this camera (with per-camera fallback).
-    readonly property string decodeMode: codec.indexOf("(HW)") !== -1 ? "HW"
-                                         : codec.indexOf("(SW)") !== -1 ? "SW" : ""
+    // Decoder state comes from the explicit hardware flag, not the codec text.
+    readonly property string decodeMode: usingHw ? "HW" : (codec !== "" ? "SW" : "")
 
     HoverHandler {
         id: hover

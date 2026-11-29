@@ -116,7 +116,7 @@ void FFmpegWorker::clearHw()
         m_hwDeviceCtx = nullptr;
     }
     m_hwPixFmt = AV_PIX_FMT_NONE;
-    m_usingHw = false;
+    setUsingHw(false);
     if (!m_hwDeviceName.isEmpty()) {
         m_hwDeviceName.clear();
         emit hwDeviceChanged(QString());
@@ -167,7 +167,7 @@ enum AVPixelFormat FFmpegWorker::getHwFormat(AVCodecContext* ctx, const enum AVP
     // Prefer the device selected in openCodec().
     for (const enum AVPixelFormat* p = pix_fmts; *p != AV_PIX_FMT_NONE; ++p) {
         if (*p == self->m_hwPixFmt) {
-            self->m_usingHw = true;
+            self->setUsingHw(true);
             return *p;
         }
     }
@@ -179,7 +179,7 @@ enum AVPixelFormat FFmpegWorker::getHwFormat(AVCodecContext* ctx, const enum AVP
             continue;
         for (const enum AVPixelFormat* p = pix_fmts; *p != AV_PIX_FMT_NONE; ++p) {
             if (*p == candidate.pixFmt && self->initHwDevice(ctx, candidate)) {
-                self->m_usingHw = true;
+                self->setUsingHw(true);
                 return *p;
             }
         }
@@ -190,8 +190,16 @@ enum AVPixelFormat FFmpegWorker::getHwFormat(AVCodecContext* ctx, const enum AVP
     if (ctx->hw_device_ctx)
         av_buffer_unref(&ctx->hw_device_ctx);
     self->clearHw();
-    self->m_usingHw = false;
+    self->setUsingHw(false);
     return avcodec_default_get_format(ctx, pix_fmts);
+}
+
+void FFmpegWorker::setUsingHw(bool value)
+{
+    if (m_usingHw == value)
+        return;
+    m_usingHw = value;
+    emit usingHwChanged(value);
 }
 
 bool FFmpegWorker::initHwDevice(AVCodecContext* ctx, const HwCandidate& candidate)
@@ -213,7 +221,7 @@ bool FFmpegWorker::initHwDevice(AVCodecContext* ctx, const HwCandidate& candidat
     ctx->get_format = getHwFormat;
 
     m_hwPixFmt = candidate.pixFmt;
-    m_usingHw = true;
+    setUsingHw(true);
     m_hwDeviceName = QString::fromUtf8(candidate.name);
     emit hwDeviceChanged(m_hwDeviceName);
     return true;
@@ -534,7 +542,7 @@ void FFmpegWorker::decodeLoop()
                 logDecode(QStringLiteral("Decoder produced a software frame (format %1); "
                                          "reporting software decoding")
                               .arg(QString::number(frame->format)));
-                m_usingHw = false;
+                setUsingHw(false);
             } else if (m_usingHw && !m_hwActiveLogged) {
                 m_hwActiveLogged = true;
                 logDecode(QStringLiteral("Hardware decode active: %1")

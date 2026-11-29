@@ -200,6 +200,12 @@ void FrigateStreamManager::startGridWorker(const QString& cameraName,
         emit cameraHwDeviceChanged(cameraName, device);
     }, Qt::QueuedConnection);
 
+    connect(worker, &FFmpegWorker::usingHwChanged, this,
+            [this, cameraName](bool usingHw) {
+        m_statUsingHw[statsKey(cameraName, false)] = usingHw;
+        emit cameraUsingHwChanged(cameraName, usingHw);
+    }, Qt::QueuedConnection);
+
     QThread* thread = new QThread(nullptr);
     m_threads.insert(cameraName, thread);
 
@@ -289,6 +295,11 @@ void FrigateStreamManager::startFullscreenWorker(const QString& cameraName,
     connect(worker, &FFmpegWorker::hwDeviceChanged, this,
             [this, cameraName](const QString& device) {
         m_statHwDevice[statsKey(cameraName, true)] = device;
+    }, Qt::QueuedConnection);
+
+    connect(worker, &FFmpegWorker::usingHwChanged, this,
+            [this, cameraName](bool usingHw) {
+        m_statUsingHw[statsKey(cameraName, true)] = usingHw;
     }, Qt::QueuedConnection);
 
     connect(worker, &FFmpegWorker::openInputFailed, this,
@@ -448,6 +459,7 @@ void FrigateStreamManager::stopStream(const QString& cameraName)
         m_statBitrate.remove(key);
         m_statCodec.remove(key);
         m_statHwDevice.remove(key);
+        m_statUsingHw.remove(key);
     }
 
     if (m_playbackWorkers.contains(cameraName)) {
@@ -525,6 +537,7 @@ void FrigateStreamManager::stopAllStreamsAndWait(int timeoutMs)
     m_statBitrate.clear();
     m_statCodec.clear();
     m_statHwDevice.clear();
+    m_statUsingHw.clear();
 
     for (FFmpegWorker* w : workers) {
         if (!w)
@@ -592,4 +605,9 @@ QString FrigateStreamManager::cameraCodec(const QString& cameraName, bool fullsc
 QString FrigateStreamManager::cameraHwDevice(const QString& cameraName, bool fullscreen) const
 {
     return m_statHwDevice.value(statsKey(cameraName, fullscreen));
+}
+
+bool FrigateStreamManager::cameraUsingHw(const QString& cameraName, bool fullscreen) const
+{
+    return m_statUsingHw.value(statsKey(cameraName, fullscreen), false);
 }

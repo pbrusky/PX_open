@@ -853,21 +853,21 @@ Item {
     property var onlineState: ({})
     property var decodeState: ({})
 
-    function decodeModeFromCodec(codec) {
-        var c = "" + (codec || "")
-        return c.indexOf("(HW)") !== -1 ? "HW"
-             : c.indexOf("(SW)") !== -1 ? "SW" : ""
+    function decodeModeFor(name) {
+        if (!frigateRef || typeof frigateRef.cameraUsingHw !== "function")
+            return ""
+        var hasStats = (typeof frigateRef.cameraCodec === "function")
+                       && (frigateRef.cameraCodec(name) || "") !== ""
+        return frigateRef.cameraUsingHw(name) ? "HW" : (hasStats ? "SW" : "")
     }
 
     function refreshDecodeStates() {
-        if (!frigateRef || typeof frigateRef.cameraCodec !== "function")
+        if (!frigateRef || typeof frigateRef.cameraUsingHw !== "function")
             return
         var next = {}
         var cams = allCameras()
-        for (var i = 0; i < cams.length; i++) {
-            var codec = frigateRef.cameraCodec(cams[i].id) || ""
-            next[norm(cams[i].id)] = decodeModeFromCodec(codec)
-        }
+        for (var i = 0; i < cams.length; i++)
+            next[norm(cams[i].id)] = tree.decodeModeFor(cams[i].id)
         tree.decodeState = next
     }
 
@@ -885,7 +885,12 @@ Item {
         function onCamerasLoaded() { rebuild(); tree.refreshDecodeStates() }
         function onCameraStatsChanged(name, resolution, fps, bitrateKbps, codec) {
             var ex = Object.assign({}, tree.decodeState)
-            ex[norm(name)] = tree.decodeModeFromCodec(codec)
+            ex[norm(name)] = tree.decodeModeFor(name)
+            tree.decodeState = ex
+        }
+        function onCameraUsingHwChanged(name, usingHw) {
+            var ex = Object.assign({}, tree.decodeState)
+            ex[norm(name)] = usingHw ? "HW" : "SW"
             tree.decodeState = ex
         }
         function onCameraOnline(name) {

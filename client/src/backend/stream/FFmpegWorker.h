@@ -44,6 +44,7 @@ public:
     int bitrateKbps() const { return m_bitrateKbps; }
     QString codec() const { return m_codec; }
     QString hwDevice() const { return m_hwDeviceName; }
+    bool usingHw() const { return m_usingHw; }
 
     bool isAbortRequested() const { return m_abort.load(); }
 
@@ -62,6 +63,7 @@ signals:
     void statsUpdated(const QString& resolution, double fps,
                       int bitrateKbps, const QString& codec);
     void hwDeviceChanged(const QString& device);
+    void usingHwChanged(bool usingHw);
 
 private:
     struct HwCandidate {
@@ -83,6 +85,7 @@ private:
                    AVCodecParameters* params,
                    bool tryHw);
     void clearHw();
+    void setUsingHw(bool value);
 
     void logDecode(const QString& message) const;
     void logStream(const QString& message) const;
