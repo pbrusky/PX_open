@@ -495,7 +495,7 @@ void FrigateAPI::finishExport(bool ok, const QString& message, const QString& pa
     }
 
     if (ok && m_exportBytes > 0)
-        emit exportProgress(m_exportBytes, m_exportBytes);
+        emit exportProgress(m_exportBytes, m_exportBytes, m_exportBytes);
 
     emit exportFinished(ok, message, ok ? path : QString());
 }
@@ -528,7 +528,8 @@ void FrigateAPI::cancelExport()
     finishExport(false, QStringLiteral("Export cancelled"), QString(), gen);
 }
 
-void FrigateAPI::exportClip(const QString& cameraId, qint64 startSec, qint64 endSec, const QString& savePath)
+void FrigateAPI::exportClip(const QString& cameraId, qint64 startSec, qint64 endSec,
+                            const QString& savePath, qint64 estimatedBytes)
 {
     if (m_exportActive)
         cancelExport();
@@ -544,6 +545,13 @@ void FrigateAPI::exportClip(const QString& cameraId, qint64 startSec, qint64 end
 
     ++m_exportGen;
     const int gen = m_exportGen;
+    qint64 estimatedTotal = estimatedBytes;
+    if (estimatedTotal <= 0) {
+        const int reportedBitrate = cameraBitrateKbps(cameraId);
+        // Fallback when the timeline has no recording-size data.
+        const int effectiveBitrate = reportedBitrate > 0 ? reportedBitrate : 4096;
+        estimatedTotal = qint64(effectiveBitrate) * (endSec - startSec) / 8;
+    }
     m_exportPath = savePath;
     m_exportBytes = 0;
     m_exportTotalBytes = -1;
@@ -582,15 +590,17 @@ void FrigateAPI::exportClip(const QString& cameraId, qint64 startSec, qint64 end
     m_exportReply = m_exportNet->get(req);
 
     connect(m_exportReply, &QNetworkReply::downloadProgress, this,
-            [this, gen](qint64 rec, qint64 tot) {
+            [this, gen, estimatedTotal](qint64 rec, qint64 tot) {
         if (gen != m_exportGen || !m_exportActive)
             return;
-        m_exportTotalBytes = tot;
+        // Qt reports total == received when the server sends no Content-Length.
+        // Treat that as unknown so the QML side uses the estimate instead.
+        m_exportTotalBytes = (tot > rec) ? tot : -1;
         const qint64 shown = m_exportBytes > 0 ? m_exportBytes : rec;
-        emit exportProgress(shown, m_exportTotalBytes);
+        emit exportProgress(shown, m_exportTotalBytes, estimatedTotal);
     });
 
-    connect(m_exportReply, &QNetworkReply::readyRead, this, [this, gen]() {
+    connect(m_exportReply, &QNetworkReply::readyRead, this, [this, gen, estimatedTotal]() {
         if (gen != m_exportGen || !m_exportActive || !m_exportFile || !m_exportReply)
             return;
         const QByteArray chunk = m_exportReply->readAll();
@@ -599,7 +609,7 @@ void FrigateAPI::exportClip(const QString& cameraId, qint64 startSec, qint64 end
         const qint64 n = m_exportFile->write(chunk);
         if (n > 0)
             m_exportBytes += n;
-        emit exportProgress(m_exportBytes, m_exportTotalBytes);
+        emit exportProgress(m_exportBytes, m_exportTotalBytes, estimatedTotal);
     });
 
     connect(m_exportReply, &QNetworkReply::finished, this, [this, gen, savePath]() {

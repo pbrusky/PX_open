@@ -136,6 +136,22 @@ Rectangle {
 
     property alias exportConfirm: exportConfirmLoader
 
+    function estimateExportBytes(startSec, endSec) {
+        var total = 0
+        var list = recordings || []
+        for (var i = 0; i < list.length; i++) {
+            var s = Number(list[i].start) || 0
+            var e = Number(list[i].end) || s
+            if (e <= startSec || s >= endSec || e <= s)
+                continue
+            var overlap = Math.min(e, endSec) - Math.max(s, startSec)
+            var mb = Number(list[i].segment_size) || 0
+            if (mb > 0)
+                total += mb * 1024 * 1024 * (overlap / (e - s))
+        }
+        return Math.round(total)
+    }
+
     function playbackCameraId() {
         return cameraId !== "" ? cameraId : cameraName
     }
@@ -475,7 +491,7 @@ Rectangle {
             }
         }
 
-        function onExportProgress(received, total) {
+        function onExportProgress(received, total, estimated) {
             if (!exportBusy)
                 exportBusy = true
 
@@ -513,13 +529,23 @@ Rectangle {
             if (exportBytesPerSec > 1024)
                 rateStr = "  ·  " + (exportBytesPerSec / (1024 * 1024)).toFixed(1) + " MB/s"
 
-            if (total > 0) {
-                exportPercent = Math.min(99.5, (received * 100.0) / total)
-                if (exportBytesPerSec > 1024)
-                    exportEtaSec = Math.max(0, total - received) / exportBytesPerSec
-                else
-                    exportEtaSec = -1
-                exportStatusMessage = sizeStr + rateStr
+            var effectiveTotal = total > 0 ? total : (estimated > 0 ? estimated : 0)
+            var estimatedMode = total <= 0 && estimated > 0
+            if (effectiveTotal > 0) {
+                exportPercent = Math.min(100, (received * 100.0) / effectiveTotal)
+                exportEtaSec = exportBytesPerSec > 0
+                               ? Math.max(0, effectiveTotal - received) / exportBytesPerSec
+                               : -1
+                var etaStr = ""
+                if (exportEtaSec > 0) {
+                    if (exportEtaSec < 60)
+                        etaStr = "  ·  " + Math.ceil(exportEtaSec) + "s left"
+                    else
+                        etaStr = "  ·  " + Math.floor(exportEtaSec / 60) + "m "
+                                 + Math.ceil(exportEtaSec % 60) + "s left"
+                }
+                exportStatusMessage = sizeStr + rateStr + etaStr
+                                      + (total <= 0 ? "  ·  est." : "")
             } else {
                 exportPercent = -1
                 exportEtaSec = -1
@@ -1090,7 +1116,8 @@ Rectangle {
             _progressSampleAt = 0
             _progressSampleBytes = 0
             refreshExportUiOpen()
-            frigateRef.exportClip(id, startSec, endSec, path)
+            frigateRef.exportClip(id, startSec, endSec, path,
+                                  timeline.estimateExportBytes(startSec, endSec))
         }
         onRejected: {
             refreshExportUiOpen()

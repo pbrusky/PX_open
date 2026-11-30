@@ -51,6 +51,14 @@ Rectangle {
         }
     }
 
+    function etaLabel(sec) {
+        if (!(sec > 0))
+            return ""
+        if (sec < 60)
+            return "~" + Math.ceil(sec) + "s left"
+        return "~" + Math.floor(sec / 60) + "m " + Math.ceil(sec % 60) + "s left"
+    }
+
     readonly property bool hasExportRange: timeline
         && timeline.exportStartMs > 0
         && timeline.exportEndMs > timeline.exportStartMs
@@ -101,6 +109,9 @@ Rectangle {
                 var extra = (timeline.exportStatusMessage && timeline.exportStatusMessage.length)
                             ? ("  " + timeline.exportStatusMessage)
                             : ""
+                var eta = root.etaLabel(timeline.exportEtaSec)
+                if (eta.length > 0)
+                    extra += "  ·  " + eta
                 if (root.exportPercent >= 100)
                     return "Saved" + extra
                 if (root.exportPercent < 0)
@@ -141,7 +152,7 @@ Rectangle {
         anchors.right: rightRow.left
         anchors.rightMargin: 12
         anchors.verticalCenter: parent.verticalCenter
-        height: 10
+        height: 14
         radius: 4
         color: "#2A2A32"
         border.color: "#444"
@@ -174,6 +185,15 @@ Rectangle {
                     easing.type: Easing.InOutQuad
                 }
             }
+        }
+
+        Text {
+            anchors.centerIn: parent
+            visible: root.exportPercent >= 0
+            text: Math.round(root.exportPercent) + "%"
+            color: "white"
+            font.pixelSize: 9
+            font.bold: true
         }
     }
 

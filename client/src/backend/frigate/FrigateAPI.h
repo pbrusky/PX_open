@@ -101,7 +101,8 @@ public:
     Q_INVOKABLE void saveGo2rtcConfig(const QString& content, bool restart = true);
 
     /** Download Frigate clip.mp4 for [startSec, endSec] to savePath on disk. */
-    Q_INVOKABLE void exportClip(const QString& cameraId, qint64 startSec, qint64 endSec, const QString& savePath);
+    Q_INVOKABLE void exportClip(const QString& cameraId, qint64 startSec, qint64 endSec,
+                                const QString& savePath, qint64 estimatedBytes = -1);
     Q_INVOKABLE void cancelExport();
 
 signals:
@@ -156,7 +157,7 @@ signals:
     void go2rtcConfigLoaded(bool ok, QString content, QString path, QString message);
     void go2rtcConfigSaved(bool ok, QString message);
 
-    void exportProgress(qint64 received, qint64 total);
+    void exportProgress(qint64 received, qint64 total, qint64 estimated);
     void exportFinished(bool ok, QString message, QString path);
 
 private:
