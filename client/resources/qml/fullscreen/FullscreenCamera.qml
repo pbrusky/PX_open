@@ -580,18 +580,23 @@ Item {
         root._seekGen++
         root._activeSeekGen = -1
 
+        // When already playing, keep the current recorded frame on screen
+        // while the new seek loads instead of dropping back to the live view.
+        var wasPlayback = root.isPlayback && root.playbackReady
+
         root.isPlayback = true
-        root.playbackReady = false
+        if (!wasPlayback) {
+            root.playbackReady = false
+            playbackVideo.queue = null
+            playbackQueueConn.target = null
+            root.playbackQueue = null
+        }
         root.loadSecs = 0
         root._returningLive = false
         forcePlaybackTimer.ticks = 0
         forcePlaybackTimer.stop()
 
         showTimelineBar()
-
-        playbackVideo.queue = null
-        playbackQueueConn.target = null
-        root.playbackQueue = null
 
         if (typeof frigateRef.startPlayback === "function")
             frigateRef.startPlayback(id, Math.floor(tsMs))

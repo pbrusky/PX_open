@@ -12,6 +12,7 @@ Rectangle {
     property real exportPercent: 0
     property bool isPlayback: false
     property bool playbackPaused: false
+    property bool playbackReversed: false
     property real playbackSpeed: 1
 
     signal calendarToggled()
@@ -23,6 +24,7 @@ Rectangle {
     signal cancelExportRequested()
     signal skipRequested(real deltaMs)
     signal togglePauseRequested()
+    signal toggleReverseRequested()
     signal speedSelected(real speed)
 
     component TransportButton: Rectangle {
@@ -209,6 +211,11 @@ Rectangle {
         TransportButton { labelText: "+10s"; onClicked: root.skipRequested(10000) }
         TransportButton { labelText: "−1m";  onClicked: root.skipRequested(-60000) }
         TransportButton { labelText: "+1m";  onClicked: root.skipRequested(60000) }
+        TransportButton {
+            labelText: "◀◀"
+            active: root.playbackReversed
+            onClicked: root.toggleReverseRequested()
+        }
         TransportButton {
             labelText: root.playbackPaused ? "▶" : "❚❚"
             active: root.playbackPaused
