@@ -15,6 +15,7 @@
 #include <QFile>
 #include <QPalette>
 #include <QColor>
+#include <QDebug>
 
 #include "FrigateAPI.h"
 #include "FrigateCameraManager.h"
@@ -43,6 +44,8 @@ extern "C" {
 
 int main(int argc, char *argv[])
 {
+    qInfo() << "PX Open starting...";
+
 #ifdef Q_OS_WIN
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Direct3D11);
 #else

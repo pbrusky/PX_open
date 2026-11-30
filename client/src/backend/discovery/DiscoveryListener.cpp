@@ -27,14 +27,12 @@ void DiscoveryListener::startDiscovery()
         return;
     }
 
-    qDebug() << "[Discovery] Binding UDP 3666";
 
     if (!m_socket->bind(QHostAddress::AnyIPv4, 3666, QUdpSocket::ShareAddress | QUdpSocket::ReuseAddressHint)) {
         qWarning() << "[Discovery] Failed to bind UDP 3666:" << m_socket->errorString();
         return;
     }
 
-    qDebug() << "[Discovery] Listening for Frigate discovery packets";
 }
 
 void DiscoveryListener::stopDiscovery()
