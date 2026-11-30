@@ -1,5 +1,45 @@
 # PX Open Client — Release Notes
 
+## 1.1.0 (in development)
+
+### Highlights
+
+**Playback controls**
+- Added full transport controls to the timeline status bar during playback: `−10s`, `+10s`, `−1m`, `+1m`, Pause/Play, and speed `1× / 2× / 4×`.
+- Playback speed and pause are applied in the decode worker with pacing re-anchored on changes; state resets when returning to live.
+- Fixed the timeline reveal loop: collapsed height now updates on `collapsed` changes, and the bottom hover strip stays active while expanded.
+
+**Export**
+- Export progress now uses Frigate's real recording segment sizes (summed across merged segments) instead of a bitrate guess.
+- Determinate percentage bar with percentage text and ETA; `100%` only when the download actually finishes.
+- Added a bitrate fallback when recording-size data is unavailable.
+
+**Hardware decoding & reliability**
+- Self-healing fallback: when a hardware frame cannot be transferred to CPU memory, that camera is restarted in software and remembered across restarts (`PX_HWDEC=software` forces software globally).
+- Split grid/fullscreen stats caches, explicit HW/SW state, queue lifetime guards (`QPointer`, retirement tied to worker-thread finish), and late-callback checks.
+- Discovery log deduplication and graceful-shutdown warning before terminating stuck decode threads.
+
+**Dependencies & build**
+- FFmpeg **9.1** full shared build (`C:\ffmpeg2`); About now shows the FFmpeg version and the HTTP user agent follows `version.txt` automatically.
+- Qt **6.12.0 LTS** build validated with VS2022 (`build-612`), while the shipped build remains Qt 6.5.3 for this cycle. Source fixes: guarded `windows.h` include and renamed Sidebar `palette` property.
+- Removed unused Qt/source directories, D3D texture path, duplicate discovery code, old playback worker, and unused renderer files.
+
+**UI**
+- Removed the non-working camera search; rebalanced the sidebar with lower Layouts and more camera space.
+- Bigger menus and caret-driven server menu; compact info panels in grid and fullscreen with clearer text.
+- Codec names display **H.265/HEVC** instead of `hevc`.
+
+**Server module**
+- Asynchronous ONVIF discovery with job IDs, progress polling, and a threaded HTTP server.
+- Version reporting driven by `client/version.txt`.
+- HTTP Basic auth support added for server login; credentials are cleared on disconnect. Frigate's built-in auth currently protects the web UI only, so API access remains open unless a reverse proxy is configured.
+
+### Upgrading from 1.0.9
+- Replace the client and server module; update deployment scripts to `C:\ffmpeg2` and Qt `6.12.0/msvc2022_64` paths if using the new build.
+- No configuration migration is required.
+
+---
+
 ## 1.0.9 (2026-11-29)
 
 ### Highlights

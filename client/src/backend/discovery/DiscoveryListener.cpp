@@ -23,7 +23,6 @@ void DiscoveryListener::startDiscovery()
     }
 
     if (m_socket->state() != QAbstractSocket::UnconnectedState) {
-        qDebug() << "[Discovery] Already running, ignoring startDiscovery()";
         return;
     }
 
@@ -38,7 +37,6 @@ void DiscoveryListener::startDiscovery()
 void DiscoveryListener::stopDiscovery()
 {
     if (m_socket && m_socket->state() != QAbstractSocket::UnconnectedState) {
-        qDebug() << "[Discovery] Stopping discovery";
         m_socket->close();
     }
 }
