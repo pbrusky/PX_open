@@ -117,6 +117,7 @@ target_include_directories(px_open PRIVATE
 )
 
 add_library(frigate_backend
+    src/backend/frigate/HttpAuth.cpp
     src/backend/frigate/FrigateAPI.cpp
     src/backend/frigate/FrigateCameraManager.cpp
     src/backend/frigate/FrigateStreamManager.cpp

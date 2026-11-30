@@ -34,6 +34,7 @@ public:
     Q_INVOKABLE void setServer(const QString& server);
     Q_INVOKABLE void setModuleServer(const QString& server);
     Q_INVOKABLE void setServerIp(const QString& ip);
+    Q_INVOKABLE void setHttpCredentials(const QString& username, const QString& password);
 
     Q_INVOKABLE void loadCameras();
     Q_INVOKABLE void addCamera(const QString& id, const QString& mainUrl, const QString& subUrl, bool record);

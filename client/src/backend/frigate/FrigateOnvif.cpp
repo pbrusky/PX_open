@@ -1,4 +1,5 @@
 #include "FrigateOnvif.h"
+#include "HttpAuth.h"
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -14,6 +15,7 @@ FrigateOnvif::FrigateOnvif(QObject* parent)
       m_net(new QNetworkAccessManager(this)),
       m_progressTimer(new QTimer(this))
 {
+    HttpAuth::install(m_net, this);
     m_progressTimer->setInterval(750);
     connect(m_progressTimer, &QTimer::timeout, this, &FrigateOnvif::pollOnvifProgress);
 }

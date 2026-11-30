@@ -223,6 +223,8 @@ Item {
             mainWindow.cameraFullscreenActive = false
 
         stopAllStreams()
+        if (frigateRef && typeof frigateRef.setHttpCredentials === "function")
+            frigateRef.setHttpCredentials("", "")
         goToStartupPage()
 
         if (mainWindow && mainWindow.isFullscreen)

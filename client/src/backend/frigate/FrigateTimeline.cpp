@@ -1,4 +1,5 @@
 #include "FrigateTimeline.h"
+#include "HttpAuth.h"
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -323,6 +324,7 @@ FrigateTimeline::FrigateTimeline(QObject* parent)
     : QObject(parent),
       m_net(new QNetworkAccessManager(this))
 {
+    HttpAuth::install(m_net, this);
 }
 
 void FrigateTimeline::setServer(const QString& server)

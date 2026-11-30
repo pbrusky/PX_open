@@ -1,4 +1,5 @@
 #include "FrigateAPI.h"
+#include "HttpAuth.h"
 
 #include "FrigateCameraManager.h"
 #include "FrigateStreamManager.h"
@@ -24,6 +25,7 @@ FrigateAPI::FrigateAPI(QObject* parent)
     m_playback      = new FrigatePlayback(this);
     m_onvif         = new FrigateOnvif(this);
     m_exportNet     = new QNetworkAccessManager(this);
+    HttpAuth::install(m_exportNet, this);
 
     connect(m_cameraManager, &FrigateCameraManager::camerasLoaded,
             this, &FrigateAPI::camerasLoaded);
@@ -147,6 +149,11 @@ void FrigateAPI::setModuleServer(const QString& server)
     m_playback->setModuleServer(server);
     m_onvif->setModuleServer(server);
     emit moduleServerChanged();
+}
+
+void FrigateAPI::setHttpCredentials(const QString& username, const QString& password)
+{
+    HttpAuth::setCredentials(username, password);
 }
 
 void FrigateAPI::setServerIp(const QString& ip)

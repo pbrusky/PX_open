@@ -1,4 +1,5 @@
 #include "FrigatePlayback.h"
+#include "HttpAuth.h"
 #include "FrameQueue.h"
 #include "FFmpegWorker.h"
 
@@ -36,6 +37,7 @@ FrigatePlayback::FrigatePlayback(QObject* parent)
     : QObject(parent)
     , m_net(new QNetworkAccessManager(this))
 {
+    HttpAuth::install(m_net, this);
 }
 
 FrigatePlayback::~FrigatePlayback()

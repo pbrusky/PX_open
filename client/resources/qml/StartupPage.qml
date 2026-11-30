@@ -73,17 +73,9 @@ Rectangle {
         if (!isFinite(port) || port < 1 || port > 65535)
             port = 7001
 
-        var auth = ""
-        if (username && username.length > 0) {
-            auth = encodeURIComponent(username)
-            if (password && password.length > 0)
-                auth += ":" + encodeURIComponent(password)
-            auth += "@"
-        }
-
         var apiPort = 5000
-        var apiUrl = "http://" + auth + addr + ":" + apiPort
-        var moduleUrl = "http://" + auth + addr + ":" + port
+        var apiUrl = "http://" + addr + ":" + apiPort
+        var moduleUrl = "http://" + addr + ":" + port
 
         if (!frigateRef)
             return false
@@ -91,6 +83,7 @@ Rectangle {
         if (typeof frigateRef.stopAllStreams === "function")
             frigateRef.stopAllStreams()
 
+        frigateRef.setHttpCredentials(username || "", password || "")
         frigateRef.setServerIp(addr)
         frigateRef.setServer(apiUrl)
         frigateRef.setModuleServer(moduleUrl)

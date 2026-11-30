@@ -1,4 +1,5 @@
 #include "FrigateCameraManager.h"
+#include "HttpAuth.h"
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -13,6 +14,7 @@ FrigateCameraManager::FrigateCameraManager(QObject* parent)
       m_net(new QNetworkAccessManager(this)),
       m_statsTimer(new QTimer(this))
 {
+    HttpAuth::install(m_net, this);
     m_statsTimer->setInterval(10000); // every 10s
     connect(m_statsTimer, &QTimer::timeout, this, &FrigateCameraManager::refreshCameraStats);
 }
