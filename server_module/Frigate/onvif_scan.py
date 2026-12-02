@@ -1,11 +1,16 @@
-import requests
 import concurrent.futures
 import xml.etree.ElementTree as ET
 import json
 import sys
 import os
-from requests.auth import HTTPDigestAuth
 from threading import Lock
+
+try:
+    import requests
+    from requests.auth import HTTPDigestAuth
+except ImportError:
+    requests = None
+    HTTPDigestAuth = None
 
 TIMEOUT = 1.2
 MAX_WORKERS = 80
@@ -32,8 +37,7 @@ def log(msg):
         except:
             pass
 
-session = requests.Session()
-session.mount('http://', requests.adapters.HTTPAdapter(pool_connections=100, pool_maxsize=100))
+session = None
 
 # ---------------------------------------------------------
 def detect_onvif(ip):
@@ -130,7 +134,11 @@ def scan_ip(ip):
 # ---------------------------------------------------------
 
 def run_scan(subnet, username="", password=""):
-    global SUBNET, USERNAME, PASSWORD
+    global SUBNET, USERNAME, PASSWORD, session
+    if requests is None:
+        raise RuntimeError("requests package is required for ONVIF scanning")
+    session = requests.Session()
+    session.mount('http://', requests.adapters.HTTPAdapter(pool_connections=100, pool_maxsize=100))
     SUBNET = subnet.rstrip('.') + "."
     USERNAME = username or ""
     PASSWORD = password or ""
