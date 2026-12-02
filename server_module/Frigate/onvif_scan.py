@@ -10,17 +10,16 @@ from threading import Lock
 TIMEOUT = 1.2
 MAX_WORKERS = 80
 
-# Command line arguments
-if len(sys.argv) < 2:
-    print(json.dumps({"error": "No subnet provided"}))
-    sys.exit(1)
-
-SUBNET = sys.argv[1].rstrip('.') + "."
-USERNAME = sys.argv[2] if len(sys.argv) >= 3 else ""
-PASSWORD = sys.argv[3] if len(sys.argv) >= 4 else ""
+# Set by run_scan() or overridden by the server module.
+SUBNET = ""
+USERNAME = ""
+PASSWORD = ""
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-PROGRESS_FILE = os.path.join(SCRIPT_DIR, "onvif_progress.log")
+PROGRESS_FILE = os.environ.get(
+    "ONVIF_PROGRESS_FILE",
+    os.path.join(SCRIPT_DIR, "onvif_progress.log"),
+)
 
 progress_lock = Lock()
 
@@ -129,20 +128,40 @@ def scan_ip(ip):
 
 
 # ---------------------------------------------------------
-if __name__ == "__main__":
-    open(PROGRESS_FILE, "w").close()
+
+def run_scan(subnet, username="", password=""):
+    global SUBNET, USERNAME, PASSWORD
+    SUBNET = subnet.rstrip('.') + "."
+    USERNAME = username or ""
+    PASSWORD = password or ""
+
+    try:
+        open(PROGRESS_FILE, "w").close()
+    except Exception:
+        pass
     log(f"[SCAN] Starting scan on {SUBNET}0/24...")
 
     devices = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
         futures = [executor.submit(scan_ip, f"{SUBNET}{i}") for i in range(1, 255)]
-        
         for future in concurrent.futures.as_completed(futures):
             try:
-                if result := future.result():
+                result = future.result()
+                if result:
                     devices.append(result)
             except Exception:
                 pass
 
     log(f"[SCAN] Total devices found: {len(devices)}")
-    print(json.dumps(devices, indent=2))
+    return devices
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        print(json.dumps({"error": "No subnet provided"}))
+        sys.exit(1)
+    print(json.dumps(
+        run_scan(sys.argv[1],
+                 sys.argv[2] if len(sys.argv) >= 3 else "",
+                 sys.argv[3] if len(sys.argv) >= 4 else ""),
+        indent=2))
