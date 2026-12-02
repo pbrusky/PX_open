@@ -8,6 +8,8 @@ Env vars always win for a given key when set.
 Frigate version is fetched live from GET /api/version when possible.
 """
 import os
+import ssl
+import base64
 import sys
 import socket
 import struct
@@ -125,32 +127,46 @@ def fetch_frigate_version(api_base: str = None, timeout: float = 2.0) -> str | N
     Query Frigate's GET /api/version endpoint.
     Returns e.g. "0.18.3-a19e23a" or None on failure.
     """
-    base = (api_base or os.environ.get("FRIGATE_API_BASE") or "http://127.0.0.1:5000").rstrip("/")
-    url = f"{base}/api/version"
-    try:
-        req = urllib.request.Request(url, method="GET")
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            if resp.status != 200:
-                return None
-            text = resp.read().decode("utf-8", errors="replace").strip()
-            # Frigate returns plain text like "0.18.3-a19e23a"
-            if text and len(text) < 64 and not text.startswith("{"):
-                return text
-            # Occasionally JSON — try to pull a version field
-            try:
-                data = json.loads(text)
-                if isinstance(data, str):
-                    return data.strip()
-                if isinstance(data, dict):
-                    for key in ("version", "frigate_version", "ver"):
-                        if key in data and data[key]:
-                            return str(data[key]).strip()
-            except Exception:
-                pass
-            return text or None
-    except Exception as e:
-        print(f"[CONFIG] Could not fetch Frigate version from {url}: {e}")
-        return None
+    explicit = (api_base or os.environ.get("FRIGATE_API_BASE") or "").strip().rstrip("/")
+    bases = [explicit] if explicit else [
+        "http://127.0.0.1:5000",
+        "https://127.0.0.1:8971",
+    ]
+    user = os.environ.get("FRIGATE_API_USER", "")
+    password = os.environ.get("FRIGATE_API_PASSWORD", "")
+
+    for base in bases:
+        if not base:
+            continue
+        url = f"{base}/api/version"
+        try:
+            req = urllib.request.Request(url, method="GET")
+            if user:
+                token = base64.b64encode(f"{user}:{password}".encode()).decode("ascii")
+                req.add_header("Authorization", f"Basic {token}")
+            ctx = None
+            if base.startswith("https"):
+                ctx = ssl._create_unverified_context()
+            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+                if resp.status != 200:
+                    continue
+                text = resp.read().decode("utf-8", errors="replace").strip()
+                if text and len(text) < 64 and not text.startswith("{"):
+                    return text
+                try:
+                    data = json.loads(text)
+                    if isinstance(data, str):
+                        return data.strip()
+                    if isinstance(data, dict):
+                        for key in ("version", "frigate_version", "ver"):
+                            if key in data and data[key]:
+                                return str(data[key]).strip()
+                except Exception:
+                    pass
+                return text or None
+        except Exception as e:
+            print(f"[CONFIG] Could not fetch Frigate version from {url}: {e}")
+    return None
 
 
 # ---------------------------------------------------------

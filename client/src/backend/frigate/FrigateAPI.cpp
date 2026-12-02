@@ -24,8 +24,7 @@ FrigateAPI::FrigateAPI(QObject* parent)
     m_timeline      = new FrigateTimeline(this);
     m_playback      = new FrigatePlayback(this);
     m_onvif         = new FrigateOnvif(this);
-    m_exportNet     = new QNetworkAccessManager(this);
-    HttpAuth::install(m_exportNet, this);
+    m_exportNet     = new AuthNetworkAccessManager(this);
 
     connect(m_cameraManager, &FrigateCameraManager::camerasLoaded,
             this, &FrigateAPI::camerasLoaded);

@@ -3,9 +3,27 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QAuthenticator>
+#include <QSslError>
 
 QString HttpAuth::s_user;
 QString HttpAuth::s_password;
+
+AuthNetworkAccessManager::AuthNetworkAccessManager(QObject* parent)
+    : QNetworkAccessManager(parent)
+{
+    HttpAuth::install(this, this);
+}
+
+QNetworkReply* AuthNetworkAccessManager::createRequest(
+    Operation op, const QNetworkRequest& req, QIODevice* outgoingData)
+{
+    QNetworkReply* reply = QNetworkAccessManager::createRequest(op, req, outgoingData);
+    if (reply) {
+        QObject::connect(reply, &QNetworkReply::sslErrors, reply,
+                         [](const QList<QSslError>&) {});
+    }
+    return reply;
+}
 
 void HttpAuth::setCredentials(const QString& user, const QString& password)
 {

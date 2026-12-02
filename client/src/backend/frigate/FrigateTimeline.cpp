@@ -322,9 +322,8 @@ void removeCameraDiskFiles(const QString& server, const QString& cameraId)
 
 FrigateTimeline::FrigateTimeline(QObject* parent)
     : QObject(parent),
-      m_net(new QNetworkAccessManager(this))
+      m_net(new AuthNetworkAccessManager(this))
 {
-    HttpAuth::install(m_net, this);
 }
 
 void FrigateTimeline::setServer(const QString& server)

@@ -17,12 +17,14 @@ Rectangle {
 
     property string manualServerIp: ""
     property int manualModulePort: 7001
+    property int manualApiPort: 5000
+    property bool manualHttps: false
     property string manualUsername: ""
     property string manualPassword: ""
 
     property bool serverAssigned: false
 
-    signal serverSelected(string name, string ip, int apiPort, int modulePort)
+    signal serverSelected(string name, string ip, int apiPort, int modulePort, bool apiHttps)
 
     onDiscoveryChanged: {
         if (!discovery)
@@ -64,7 +66,7 @@ Rectangle {
         return /^[A-Za-z0-9_.:-]+$/.test(addr)
     }
 
-    function connectToServer(address, modulePort, username, password) {
+    function connectToServer(address, modulePort, username, password, apiPortArg, httpsArg) {
         var addr = ("" + (address || "")).trim()
         if (!validServerAddress(addr))
             return false
@@ -73,8 +75,11 @@ Rectangle {
         if (!isFinite(port) || port < 1 || port > 65535)
             port = 7001
 
-        var apiPort = 5000
-        var apiUrl = "http://" + addr + ":" + apiPort
+        var apiPort = parseInt(apiPortArg, 10)
+        if (!isFinite(apiPort) || apiPort < 1 || apiPort > 65535)
+            apiPort = 5000
+        var scheme = httpsArg ? "https" : "http"
+        var apiUrl = scheme + "://" + addr + ":" + apiPort
         var moduleUrl = "http://" + addr + ":" + port
 
         if (!frigateRef)
@@ -104,7 +109,7 @@ Rectangle {
         if (discoveredName === "")
             discoveredName = "Frigate (" + addr + ")"
 
-        root.serverSelected(discoveredName, addr, apiPort, port)
+        root.serverSelected(discoveredName, addr, apiPort, port, !!httpsArg)
         return true
     }
 
@@ -317,9 +322,9 @@ Rectangle {
                     id: manualPortField
                     Layout.fillWidth: true
                     Layout.preferredHeight: 32
-                    KeyNavigation.tab: manualUserField
+                    KeyNavigation.tab: manualApiPortField
                     KeyNavigation.backtab: manualIpField
-                    placeholderText: "e.g. 7001"
+                    placeholderText: "e.g. 8001"
                     placeholderTextColor: NxStyle.textMuted
                     color: NxStyle.text
                     selectedTextColor: NxStyle.text
@@ -341,6 +346,48 @@ Rectangle {
                 spacing: 4
 
                 Text {
+                    text: "Frigate API Port"
+                    color: NxStyle.textMuted
+                    font.pixelSize: 11
+                    font.bold: true
+                }
+                TextField {
+                    id: manualApiPortField
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 32
+                    KeyNavigation.tab: manualHttpsBox
+                    KeyNavigation.backtab: manualPortField
+                    placeholderText: "e.g. 8971"
+                    placeholderTextColor: NxStyle.textMuted
+                    color: NxStyle.text
+                    selectedTextColor: NxStyle.text
+                    selectionColor: NxStyle.accent
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    text: root.manualApiPort > 0 ? root.manualApiPort.toString() : ""
+                    onTextChanged: root.manualApiPort = parseInt(text) || 0
+                    background: Rectangle {
+                        color: NxStyle.background
+                        border.color: NxStyle.border
+                        border.width: 1
+                        radius: 2
+                    }
+                }
+            }
+
+            CheckBox {
+                id: manualHttpsBox
+                text: "Use HTTPS for Frigate API"
+                checked: root.manualHttps
+                onCheckedChanged: root.manualHttps = checked
+                KeyNavigation.tab: manualUserField
+                KeyNavigation.backtab: manualApiPortField
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+
+                Text {
                     text: "Username (optional)"
                     color: NxStyle.textMuted
                     font.pixelSize: 11
@@ -351,7 +398,7 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 32
                     KeyNavigation.tab: manualPassField
-                    KeyNavigation.backtab: manualPortField
+                    KeyNavigation.backtab: manualHttpsBox
                     placeholderText: "Username"
                     placeholderTextColor: NxStyle.textMuted
                     color: NxStyle.text
@@ -435,9 +482,11 @@ Rectangle {
                     onClicked: {
                         var ok = root.connectToServer(
                             manualIpField.text,
-                            parseInt(manualPortField.text) || 7001,
+                            parseInt(manualPortField.text) || 8001,
                             manualUserField.text,
-                            manualPassField.text
+                            manualPassField.text,
+                            parseInt(manualApiPortField.text) || 5000,
+                            manualHttpsBox.checked
                         )
                         if (!ok) {
                             manualStatus.text = "Enter a valid server IP or hostname (no spaces)"

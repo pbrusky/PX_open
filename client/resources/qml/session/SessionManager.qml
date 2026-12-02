@@ -20,6 +20,7 @@ Item {
         property string lastServerName: ""
         property string lastServerIp: ""
         property int lastApiPort: 5000
+        property bool lastApiHttps: false
         property int lastModulePort: 8001
     }
 
@@ -85,13 +86,14 @@ Item {
             mainWindow.clearTimelinePrefetch()
     }
 
-    function applyServerEndpoints(name, ip, apiPort, modulePort) {
+    function applyServerEndpoints(name, ip, apiPort, modulePort, apiHttps) {
         if (mainWindow)
             mainWindow.serverName = name || ""
 
         appSettings.lastServerName = name || ""
         appSettings.lastServerIp = ip || ""
         appSettings.lastApiPort = apiPort || 5000
+        appSettings.lastApiHttps = !!apiHttps
         appSettings.lastModulePort = modulePort || 8001
 
         if (!frigateRef)
@@ -102,7 +104,7 @@ Item {
         else
             frigateRef.serverIp = ip
 
-        var api = "http://" + ip + ":" + (apiPort || 5000)
+        var api = (apiHttps ? "https://" : "http://") + ip + ":" + (apiPort || 5000)
         if (typeof frigateRef.setServer === "function")
             frigateRef.setServer(api)
         else
@@ -159,10 +161,10 @@ Item {
             goToStartupPage()
     }
 
-    function onServerSelected(name, ip, apiPort, modulePort) {
+    function onServerSelected(name, ip, apiPort, modulePort, apiHttps) {
         stopAllStreams()
         clearClientState()
-        applyServerEndpoints(name, ip, apiPort, modulePort)
+        applyServerEndpoints(name, ip, apiPort, modulePort, apiHttps)
 
         if (contentLoader) {
             contentLoader.startupDone = true
@@ -201,7 +203,7 @@ Item {
 
         stopAllStreams()
         clearClientState()
-        applyServerEndpoints(name, ip, apiPort, modulePort)
+        applyServerEndpoints(name, ip, apiPort, modulePort, appSettings.lastApiHttps)
 
         if (contentLoader) {
             contentLoader.startupDone = true
@@ -251,8 +253,8 @@ Item {
         }
         skipNextAutoConnect = false
 
-        item.serverSelected.connect(function(name, ip, apiPort, modulePort) {
-            onServerSelected(name, ip, apiPort, modulePort)
+        item.serverSelected.connect(function(name, ip, apiPort, modulePort, apiHttps) {
+            onServerSelected(name, ip, apiPort, modulePort, apiHttps)
         })
     }
 

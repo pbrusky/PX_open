@@ -35,9 +35,8 @@ constexpr qint64 kHourPrefetchLeadSec = 120; // 2 minutes
 
 FrigatePlayback::FrigatePlayback(QObject* parent)
     : QObject(parent)
-    , m_net(new QNetworkAccessManager(this))
+    , m_net(new AuthNetworkAccessManager(this))
 {
-    HttpAuth::install(m_net, this);
 }
 
 FrigatePlayback::~FrigatePlayback()
