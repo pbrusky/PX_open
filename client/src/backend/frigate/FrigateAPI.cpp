@@ -389,7 +389,22 @@ void FrigateAPI::loadModuleInformation()
 
 void FrigateAPI::testRtsp(const QString& url)
 {
-    QString program = "ffmpeg";
+    QString program = QString::fromLocal8Bit(qgetenv("PX_FFMPEG"));
+    if (program.isEmpty())
+        program = QString::fromLocal8Bit(qgetenv("FFMPEG_PATH"));
+    if (program.isEmpty()) {
+        const QString local = QCoreApplication::applicationDirPath()
+                              + QStringLiteral("/ffmpeg")
+#ifdef Q_OS_WIN
+                              + QStringLiteral(".exe")
+#endif
+                              ;
+        if (QFile::exists(local))
+            program = local;
+    }
+    if (program.isEmpty())
+        program = QStringLiteral("ffmpeg");
+
     QStringList args;
     args << "-rtsp_transport" << "tcp"
          << "-i" << url
