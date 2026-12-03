@@ -151,7 +151,7 @@ int main(int argc, char *argv[])
         QMetaObject::invokeMethod(discovery, "stopDiscovery", Qt::QueuedConnection);
         discoveryThread->quit();
         discoveryThread->wait();
-        frigateStream->stopAllStreams();
+        frigateStream->stopAllStreamsAndWait(3000);
     });
 
     QObject::connect(discovery, &DiscoveryListener::serverFound,
