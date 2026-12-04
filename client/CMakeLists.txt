@@ -24,12 +24,12 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS
 qt_standard_project_setup()
 
 # ---------------------------------------------------------------------------
-# FFmpeg — Windows keeps C:/ffmpeg default; Linux uses pkg-config / system
+# FFmpeg — Windows uses C:/ffmpeg2 default; Linux uses pkg-config / system
 # Override either side with:
-#   cmake -DFFMPEG_ROOT=C:/ffmpeg ...
+#   cmake -DFFMPEG_ROOT=C:/ffmpeg2 ...
 #   cmake -DFFMPEG_ROOT=/usr ...
 # ---------------------------------------------------------------------------
-set(FFMPEG_ROOT "C:/ffmpeg" CACHE PATH "FFmpeg install prefix (Windows default C:/ffmpeg)")
+set(FFMPEG_ROOT "C:/ffmpeg2" CACHE PATH "FFmpeg install prefix (Windows default C:/ffmpeg2)")
 
 set(FFMPEG_INCLUDE_DIR "")
 set(FFMPEG_LIB_DIR "")

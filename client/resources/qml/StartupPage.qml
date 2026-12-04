@@ -16,7 +16,7 @@ Rectangle {
     ListModel { id: serverModel }
 
     property string manualServerIp: ""
-    property int manualModulePort: 7001
+    property int manualModulePort: 8001
     property int manualApiPort: 5000
     property bool manualHttps: false
     property string manualUsername: ""
@@ -73,7 +73,7 @@ Rectangle {
 
         var port = parseInt(modulePort, 10)
         if (!isFinite(port) || port < 1 || port > 65535)
-            port = 7001
+            port = 8001
 
         var apiPort = parseInt(apiPortArg, 10)
         if (!isFinite(apiPort) || apiPort < 1 || apiPort > 65535)

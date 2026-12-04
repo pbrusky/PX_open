@@ -21,7 +21,7 @@
 
 **Dependencies & build**
 - FFmpeg **9.1** full shared build (`C:\ffmpeg2`); About now shows the FFmpeg version and the HTTP user agent follows `version.txt` automatically.
-- Qt **6.12.0 LTS** build validated with VS2022 (`build-612`), while the shipped build remains Qt 6.5.3 for this cycle. Source fixes: guarded `windows.h` include and renamed Sidebar `palette` property.
+- Qt **6.12.1 LTS** is the 1.1.0 shipping target on Windows (`msvc2022_64`) and Linux (`gcc_64`), with FFmpeg 9.1. Source fixes: guarded `windows.h` include and renamed Sidebar `palette` property.
 - Removed unused Qt/source directories, D3D texture path, duplicate discovery code, old playback worker, and unused renderer files.
 
 **UI**
@@ -35,7 +35,7 @@
 - HTTP Basic auth support added for server login; credentials are cleared on disconnect. Frigate's built-in auth currently protects the web UI only, so API access remains open unless a reverse proxy is configured.
 
 ### Upgrading from 1.0.9
-- Replace the client and server module; update deployment scripts to `C:\ffmpeg2` and Qt `6.12.0/msvc2022_64` paths if using the new build.
+- Replace the client and server module; deployment scripts use `C:\ffmpeg2` and Qt `6.12.1/msvc2022_64` (Windows) or `~/Qt/6.12.1/gcc_64` (Linux).
 - No configuration migration is required.
 
 ---
@@ -89,7 +89,7 @@
 **Qt 6.12 readiness**
 - Added a separate `build-612` configuration for Qt **6.12.0 LTS** with MSVC 2022 and WebEngine 6.140.0.
 - Source fixes for Qt 6.12: restored the guarded `windows.h` include and renamed the Sidebar `palette` property to avoid a QML override warning.
-- The released build still targets Qt 6.5.3; Qt 6.12 is the tested migration target. A WebEngine extension for 6.12.1 was not available at release time.
+- Qt 6.12.1 is the shipping target; the WebEngine extension and its WebChannel/Positioning/TaskTree dependencies are required in the kit.
 
 ### Upgrading from 1.0.8
 - Replace both the client and server module.
