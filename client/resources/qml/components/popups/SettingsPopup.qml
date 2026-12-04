@@ -121,6 +121,14 @@ Item {
         border.width: 1
         anchors.centerIn: parent
 
+        // Absorb clicks on non-interactive parts of the dialog. Without this
+        // shield, clicks on labels, gaps, or the dialog background fall through
+        // to the dimming MouseArea behind it and close the dialog.
+        MouseArea {
+            anchors.fill: parent
+            onClicked: {} // keep the dialog open
+        }
+
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 24

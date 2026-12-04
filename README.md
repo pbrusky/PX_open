@@ -109,7 +109,7 @@ A normal Release package includes required runtimes; you do not need to install 
 
 ### Option B – Build from source
 
-- Visual Studio (with C++), Qt 6.5+, CMake, FFmpeg (e.g. C:\ffmpeg)
+- Visual Studio 2022 (with C++), Qt 6.12.1 (`msvc2022_64`), CMake, FFmpeg 9.1 (`C:\ffmpeg2`)
 - Build the client project (Release for daily use)
 - Run e.g. `build\client\Release\px_open.exe`
 - Optional: place `version.txt` next to the exe so About shows the version
@@ -120,7 +120,7 @@ A normal Release package includes required runtimes; you do not need to install 
 
 ### Option A – .deb package (recommended)
 
-The release `.deb` installs under `/opt/px-open`, adds a PX Open menu entry, and bundles Qt 6.5.x plus many FFmpeg/codec libraries. You do not need a full Qt SDK only to run the app.
+The release `.deb` installs under `/opt/px-open`, adds a PX Open menu entry, and bundles Qt 6.12.x plus FFmpeg 9.1/codec libraries. You do not need a full Qt SDK only to run the app.
 
 1. Download `px-open_*_amd64.deb` from https://github.com/pbrusky/PX_open/releases
 2. Install:
@@ -151,7 +151,8 @@ On weak GPUs (e.g. some Intel Atom systems):
 
        cd client
        cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-         -DCMAKE_PREFIX_PATH="$HOME/Qt/6.5.3/gcc_64"
+         -DCMAKE_PREFIX_PATH="$HOME/Qt/6.12.1/gcc_64" \
+          -DFFMPEG_ROOT="$FFMPEG_ROOT"
        cmake --build build -j$(nproc)
        ./build/px_open
 
@@ -197,12 +198,24 @@ WSL is useful for compiling; UDP discovery often fails under WSL NAT — use man
 
 ---
 
+## Documentation
+
+Detailed guides live in [`docs/`](docs/README.md):
+
+- [Setup guide](docs/SETUP.md) — installation and first-time connection on Windows/Linux
+- [What's new in 1.1.0](docs/FEATURES_1.1.0.md) — new features and behavior
+- [Troubleshooting & FAQ](docs/TROUBLESHOOTING.md) — common problems and fixes
+- [Building from source](docs/BUILDING.md) — Windows, Linux, and packaging notes
+
+---
+
 ## Project layout
 
 | Path | Contents |
 |------|----------|
 | `client/` | Qt/QML desktop application |
 | `server_module/Frigate/` | Frigate integration module |
+| `docs/` | Setup, feature, troubleshooting, and build guides |
 | `packaging/` | Linux `.deb` packaging script (if present) |
 
 ---

@@ -36,6 +36,9 @@ public:
     void setFrameQueue(FrameQueue* queue);
     void setHighQuality(bool enabled);
     void setCameraName(const QString& name);
+    void setSoftwareOnly(bool enabled) { m_softwareOnly = enabled; }
+    void setPlaybackSpeed(double speed) { m_playbackSpeed.store(speed > 0 ? speed : 1.0); }
+    void setPaused(bool paused) { m_paused.store(paused); }
     void setEmitRgb(bool enabled);
     void setStartOffsetSec(qint64 sec);
 
@@ -97,9 +100,12 @@ private:
     QString m_url;
     QString m_cameraName;
     std::atomic_bool m_abort{false};
+    std::atomic_bool m_paused{false};
+    std::atomic<double> m_playbackSpeed{1.0};
     bool m_testMode = false;
     bool m_highQuality = false;
     bool m_emitRgb = true;
+    bool m_softwareOnly = false;
     bool m_usingHw = false;
     bool m_hwActiveLogged = false;
     qint64 m_startOffsetSec = 0;

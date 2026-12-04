@@ -23,24 +23,20 @@ void DiscoveryListener::startDiscovery()
     }
 
     if (m_socket->state() != QAbstractSocket::UnconnectedState) {
-        qDebug() << "[Discovery] Already running, ignoring startDiscovery()";
         return;
     }
 
-    qDebug() << "[Discovery] Binding UDP 3666";
 
     if (!m_socket->bind(QHostAddress::AnyIPv4, 3666, QUdpSocket::ShareAddress | QUdpSocket::ReuseAddressHint)) {
         qWarning() << "[Discovery] Failed to bind UDP 3666:" << m_socket->errorString();
         return;
     }
 
-    qDebug() << "[Discovery] Listening for Frigate discovery packets";
 }
 
 void DiscoveryListener::stopDiscovery()
 {
     if (m_socket && m_socket->state() != QAbstractSocket::UnconnectedState) {
-        qDebug() << "[Discovery] Stopping discovery";
         m_socket->close();
     }
 }

@@ -1,4 +1,5 @@
 #include "FrigateTimeline.h"
+#include "HttpAuth.h"
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -42,6 +43,10 @@ QVariantList mergeTouchingOnly(QVariantList blocks, double gapTol = 120.0)
         if (nextStart <= cEnd + gapTol) {
             if (nextEnd > cEnd)
                 cur.insert(QStringLiteral("end"), nextEnd);
+            const double curSize = cur.value(QStringLiteral("segment_size")).toDouble();
+            const double nextSize = next.value(QStringLiteral("segment_size")).toDouble();
+            if (curSize > 0 || nextSize > 0)
+                cur.insert(QStringLiteral("segment_size"), curSize + nextSize);
         } else {
             out.append(cur);
             cur = next;
@@ -317,7 +322,7 @@ void removeCameraDiskFiles(const QString& server, const QString& cameraId)
 
 FrigateTimeline::FrigateTimeline(QObject* parent)
     : QObject(parent),
-      m_net(new QNetworkAccessManager(this))
+      m_net(new AuthNetworkAccessManager(this))
 {
 }
 
@@ -475,6 +480,8 @@ void FrigateTimeline::loadRecordingsRange(const QString& cameraId, qint64 afterS
                 QVariantMap seg;
                 seg.insert(QStringLiteral("start"), start);
                 seg.insert(QStringLiteral("end"), end);
+                seg.insert(QStringLiteral("segment_size"),
+                           o.value(QStringLiteral("segment_size")).toDouble());
                 segments.append(seg);
             }
         }

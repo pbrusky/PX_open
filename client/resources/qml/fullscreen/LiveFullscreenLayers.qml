@@ -41,12 +41,19 @@ Item {
 
     onFrigateRefChanged: apiConn.target = frigateRef
 
+    function handleHardwareTransferFailure() {
+        if (frigateRef && typeof frigateRef.disableHardwareForCamera === "function")
+            frigateRef.disableHardwareForCamera(cameraName)
+    }
+
     CameraVideoItem {
         id: subVideo
         anchors.fill: parent
         z: 0
         opacity: (!live.playbackReady && !live.mainReady) ? 1.0 : 0.0
         queue: live.subQueue
+
+        onHardwareFrameTransferFailed: live.handleHardwareTransferFailure()
     }
 
     CameraVideoItem {
@@ -55,6 +62,8 @@ Item {
         z: 1
         opacity: live.playbackReady ? 0.0 : (live.mainReady ? 1.0 : 0.02)
         queue: live.mainQueue
+
+        onHardwareFrameTransferFailed: live.handleHardwareTransferFailure()
 
         onFramePresented: {
             if (!live.isPlayback && !live.playbackReady)

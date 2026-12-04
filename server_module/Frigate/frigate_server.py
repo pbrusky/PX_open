@@ -20,6 +20,7 @@ from config import (
 )
 
 from https_server import start_https_server
+import onvif_scan
 
 from add_camera import add_camera, restart_frigate, restart_go2rtc
 from edit_camera import edit_camera
@@ -78,23 +79,12 @@ def _finish_onvif_job(job_id, devices=None, error=""):
 
 def _run_onvif_job(job_id, prefix, username, password):
     try:
-        script_path = Path(__file__).with_name("onvif_scan.py")
-        result = subprocess.run(
-            [sys.executable, str(script_path), prefix, username, password],
-            capture_output=True,
-            text=True,
-            timeout=40,
-            stdin=subprocess.DEVNULL,
-            cwd=str(Path(__file__).resolve().parent),
-        )
-        if result.stderr.strip():
-            print("[ONVIF Scanner] Stderr:", result.stderr.strip())
-        devices = json.loads(result.stdout.strip() or "[]")
+        # Run in-process: under PyInstaller sys.executable is this server exe,
+        # so launching a subprocess would start a second server on port 8001.
+        onvif_scan.PROGRESS_FILE = PROGRESS_FILE
+        devices = onvif_scan.run_scan(prefix, username, password)
         print(f"[ONVIF] Job {job_id} found {len(devices)} device(s)")
         _finish_onvif_job(job_id, devices)
-    except subprocess.TimeoutExpired:
-        print(f"[ONVIF] Job {job_id} timed out")
-        _finish_onvif_job(job_id, error="scanner timed out")
     except Exception as e:
         print(f"[ONVIF] Job {job_id} error: {e}")
         _finish_onvif_job(job_id, error=str(e))

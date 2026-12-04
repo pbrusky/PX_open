@@ -1,4 +1,5 @@
 #include "FrigatePlayback.h"
+#include "HttpAuth.h"
 #include "FrameQueue.h"
 #include "FFmpegWorker.h"
 
@@ -9,6 +10,7 @@
 #include <QMetaObject>
 #include <QNetworkRequest>
 #include <QNetworkReply>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QDir>
 #include <QFile>
@@ -33,7 +35,7 @@ constexpr qint64 kHourPrefetchLeadSec = 120; // 2 minutes
 
 FrigatePlayback::FrigatePlayback(QObject* parent)
     : QObject(parent)
-    , m_net(new QNetworkAccessManager(this))
+    , m_net(new AuthNetworkAccessManager(this))
 {
 }
 
@@ -738,6 +740,10 @@ void FrigatePlayback::startUrlWorker(const QString& cameraId, int gen, const QSt
     FFmpegWorker* worker = new FFmpegWorker(nullptr);
     worker->setUrl(url);
     worker->setCameraName(cameraId + QStringLiteral(" (playback)"));
+    QSettings settings(QSettings::NativeFormat, QSettings::UserScope,
+                       QStringLiteral("PXOpen"), QStringLiteral("PX Open"));
+    worker->setSoftwareOnly(settings.value(QStringLiteral("stream/softwareDecodeCameras"),
+                                           QStringList()).toStringList().contains(cameraId));
     worker->setFrameQueue(queue);
     // Match fullscreen live: full resolution decode (up to 4K), not 720p cap
     worker->setHighQuality(true);
@@ -1210,6 +1216,20 @@ void FrigatePlayback::endPlaybackSession(const QString& cameraId)
 qint64 FrigatePlayback::currentPosition(const QString& cameraId) const
 {
     return m_playbackPositionByCamera.value(cameraId, 0);
+}
+
+void FrigatePlayback::setPlaybackPaused(const QString& cameraId, bool paused)
+{
+    FFmpegWorker* worker = m_playbackWorkers.value(cameraId, nullptr);
+    if (worker)
+        worker->setPaused(paused);
+}
+
+void FrigatePlayback::setPlaybackSpeed(const QString& cameraId, double speed)
+{
+    FFmpegWorker* worker = m_playbackWorkers.value(cameraId, nullptr);
+    if (worker)
+        worker->setPlaybackSpeed(speed);
 }
 
 void FrigatePlayback::switchToLive(const QString& cameraId)

@@ -100,6 +100,13 @@ Item {
         opacity: root.playbackReady ? 1.0 : 0.0
         queue: root.playbackQueue
 
+        onHardwareFrameTransferFailed: {
+            if (frigateRef && typeof frigateRef.disableHardwareForCamera === "function") {
+                var id = root.cameraId !== "" ? root.cameraId : root.cameraName
+                frigateRef.disableHardwareForCamera(id)
+            }
+        }
+
         onFramePresented: {
             if (root.isPlayback && !root.playbackReady)
                 root.markPlaybackReady()
@@ -397,7 +404,9 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: (timelineLoader.item && !timelineLoader.item.collapsed) ? 0 : 56
+        // Keep the hit area active while the timeline is expanded; its z is
+        // below the timeline, so it does not block the timeline controls.
+        height: 56
         z: 36
         hoverEnabled: true
         acceptedButtons: Qt.NoButton
@@ -571,18 +580,23 @@ Item {
         root._seekGen++
         root._activeSeekGen = -1
 
+        // When already playing, keep the current recorded frame on screen
+        // while the new seek loads instead of dropping back to the live view.
+        var wasPlayback = root.isPlayback && root.playbackReady
+
         root.isPlayback = true
-        root.playbackReady = false
+        if (!wasPlayback) {
+            root.playbackReady = false
+            playbackVideo.queue = null
+            playbackQueueConn.target = null
+            root.playbackQueue = null
+        }
         root.loadSecs = 0
         root._returningLive = false
         forcePlaybackTimer.ticks = 0
         forcePlaybackTimer.stop()
 
         showTimelineBar()
-
-        playbackVideo.queue = null
-        playbackQueueConn.target = null
-        root.playbackQueue = null
 
         if (typeof frigateRef.startPlayback === "function")
             frigateRef.startPlayback(id, Math.floor(tsMs))

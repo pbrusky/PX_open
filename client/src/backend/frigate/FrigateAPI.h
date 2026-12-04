@@ -34,6 +34,7 @@ public:
     Q_INVOKABLE void setServer(const QString& server);
     Q_INVOKABLE void setModuleServer(const QString& server);
     Q_INVOKABLE void setServerIp(const QString& ip);
+    Q_INVOKABLE void setHttpCredentials(const QString& username, const QString& password);
 
     Q_INVOKABLE void loadCameras();
     Q_INVOKABLE void addCamera(const QString& id, const QString& mainUrl, const QString& subUrl, bool record);
@@ -62,6 +63,7 @@ public:
     Q_INVOKABLE QString cameraCodec(const QString& cameraName, bool fullscreen = false) const;
     Q_INVOKABLE QString cameraHwDevice(const QString& cameraName, bool fullscreen = false) const;
     Q_INVOKABLE bool cameraUsingHw(const QString& cameraName, bool fullscreen = false) const;
+    Q_INVOKABLE void disableHardwareForCamera(const QString& cameraName);
 
     Q_INVOKABLE bool isFullscreenTrueMain(const QString& cameraName) const;
 
@@ -86,6 +88,8 @@ public:
     Q_INVOKABLE void startPlayback(const QString& cameraId, qint64 timestampMs);
     Q_INVOKABLE void warmRecordings(const QString& cameraId, qint64 timestampMs);
     Q_INVOKABLE qint64 currentPosition(const QString& cameraId);
+    Q_INVOKABLE void setPlaybackPaused(const QString& cameraId, bool paused);
+    Q_INVOKABLE void setPlaybackSpeed(const QString& cameraId, double speed);
     Q_INVOKABLE void switchToLive(const QString& cameraId);
     Q_INVOKABLE void stopPlayback(const QString& cameraId);
 
@@ -98,7 +102,8 @@ public:
     Q_INVOKABLE void saveGo2rtcConfig(const QString& content, bool restart = true);
 
     /** Download Frigate clip.mp4 for [startSec, endSec] to savePath on disk. */
-    Q_INVOKABLE void exportClip(const QString& cameraId, qint64 startSec, qint64 endSec, const QString& savePath);
+    Q_INVOKABLE void exportClip(const QString& cameraId, qint64 startSec, qint64 endSec,
+                                const QString& savePath, qint64 estimatedBytes = -1);
     Q_INVOKABLE void cancelExport();
 
 signals:
@@ -153,7 +158,7 @@ signals:
     void go2rtcConfigLoaded(bool ok, QString content, QString path, QString message);
     void go2rtcConfigSaved(bool ok, QString message);
 
-    void exportProgress(qint64 received, qint64 total);
+    void exportProgress(qint64 received, qint64 total, qint64 estimated);
     void exportFinished(bool ok, QString message, QString path);
 
 private:

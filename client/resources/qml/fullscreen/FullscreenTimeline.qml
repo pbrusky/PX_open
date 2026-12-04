@@ -108,7 +108,7 @@ Rectangle {
         emitHover(false)
     }
 
-    height: collapsed ? 4 : 150
+    height: 4
     visible: true
     color: collapsed ? "#00000000" : NxStyle.panel
     border.color: collapsed ? "transparent" : NxStyle.border
@@ -128,11 +128,98 @@ Rectangle {
     property real startTs: 0
     property real endTs: 0
     property bool isPlayback: false
+    property bool playbackPaused: false
+    property bool playbackReversed: false
+    property real reversePositionMs: 0
+    property real playbackSpeed: 1
     property real hoverTsMs: -1
     property real currentTimeMs: Date.now()
     property real playheadTsMs: 0
 
     property alias exportConfirm: exportConfirmLoader
+
+    function estimateExportBytes(startSec, endSec) {
+        var total = 0
+        var list = recordings || []
+        for (var i = 0; i < list.length; i++) {
+            var s = Number(list[i].start) || 0
+            var e = Number(list[i].end) || s
+            if (e <= startSec || s >= endSec || e <= s)
+                continue
+            var overlap = Math.min(e, endSec) - Math.max(s, startSec)
+            var mb = Number(list[i].segment_size) || 0
+            if (mb > 0)
+                total += mb * 1024 * 1024 * (overlap / (e - s))
+        }
+        return Math.round(total)
+    }
+
+    function playbackCameraId() {
+        return cameraId !== "" ? cameraId : cameraName
+    }
+
+    function skipPlayback(deltaMs) {
+        var id = timeline.playbackCameraId()
+        if (!frigateRef || id === "" || typeof frigateRef.currentPosition !== "function")
+            return
+        var pos = Number(frigateRef.currentPosition(id)) || 0
+        timeline.seekRequested(pos + deltaMs)
+    }
+
+    function togglePlaybackPause() {
+        if (playbackReversed) {
+            playbackReversed = false
+            reverseTimer.stop()
+        }
+        var id = timeline.playbackCameraId()
+        timeline.playbackPaused = !timeline.playbackPaused
+        if (frigateRef && typeof frigateRef.setPlaybackPaused === "function" && id !== "")
+            frigateRef.setPlaybackPaused(id, timeline.playbackPaused)
+    }
+
+    function selectPlaybackSpeed(speed) {
+        var id = timeline.playbackCameraId()
+        timeline.playbackSpeed = speed
+        if (frigateRef && typeof frigateRef.setPlaybackSpeed === "function" && id !== "")
+            frigateRef.setPlaybackSpeed(id, speed)
+    }
+
+    function toggleReversePlayback() {
+        if (playbackReversed) {
+            playbackReversed = false
+            reverseTimer.stop()
+            return
+        }
+        var id = timeline.playbackCameraId()
+        if (!frigateRef || id === "" || typeof frigateRef.currentPosition !== "function")
+            return
+        reversePositionMs = Number(frigateRef.currentPosition(id)) || 0
+        if (reversePositionMs <= 0)
+            return
+        playbackReversed = true
+        reverseTimer.start()
+    }
+
+    Timer {
+        id: reverseTimer
+        interval: 500
+        repeat: true
+        running: false
+        onTriggered: {
+            if (!timeline.playbackReversed || !timeline.isPlayback) {
+                timeline.playbackReversed = false
+                stop()
+                return
+            }
+            var stepMs = 500 * Math.max(1, timeline.playbackSpeed)
+            timeline.reversePositionMs = Math.max(0, timeline.reversePositionMs - stepMs)
+            timeline.seekRequested(timeline.reversePositionMs)
+            if (timeline.reversePositionMs <= 0) {
+                timeline.playbackReversed = false
+                stop()
+            }
+        }
+    }
 
     function updatePlayhead() {
         var next = (isPlayback && playbackPositionMs > 0) ? playbackPositionMs : currentTimeMs
@@ -447,7 +534,7 @@ Rectangle {
             }
         }
 
-        function onExportProgress(received, total) {
+        function onExportProgress(received, total, estimated) {
             if (!exportBusy)
                 exportBusy = true
 
@@ -485,13 +572,23 @@ Rectangle {
             if (exportBytesPerSec > 1024)
                 rateStr = "  ·  " + (exportBytesPerSec / (1024 * 1024)).toFixed(1) + " MB/s"
 
-            if (total > 0) {
-                exportPercent = Math.min(99.5, (received * 100.0) / total)
-                if (exportBytesPerSec > 1024)
-                    exportEtaSec = Math.max(0, total - received) / exportBytesPerSec
-                else
-                    exportEtaSec = -1
-                exportStatusMessage = sizeStr + rateStr
+            var effectiveTotal = total > 0 ? total : (estimated > 0 ? estimated : 0)
+            var estimatedMode = total <= 0 && estimated > 0
+            if (effectiveTotal > 0) {
+                exportPercent = Math.min(100, (received * 100.0) / effectiveTotal)
+                exportEtaSec = exportBytesPerSec > 0
+                               ? Math.max(0, effectiveTotal - received) / exportBytesPerSec
+                               : -1
+                var etaStr = ""
+                if (exportEtaSec > 0) {
+                    if (exportEtaSec < 60)
+                        etaStr = "  ·  " + Math.ceil(exportEtaSec) + "s left"
+                    else
+                        etaStr = "  ·  " + Math.floor(exportEtaSec / 60) + "m "
+                                 + Math.ceil(exportEtaSec % 60) + "s left"
+                }
+                exportStatusMessage = sizeStr + rateStr + etaStr
+                                      + (total <= 0 ? "  ·  est." : "")
             } else {
                 exportPercent = -1
                 exportEtaSec = -1
@@ -519,6 +616,10 @@ Rectangle {
         if (!isPlayback) {
             _backendDrivesPlayhead = false
             followLive = true
+            playbackPaused = false
+            playbackReversed = false
+            reverseTimer.stop()
+            playbackSpeed = 1
             updatePlayhead()
         } else {
             followLive = false
@@ -527,6 +628,7 @@ Rectangle {
     }
 
     onCollapsedChanged: {
+        height = collapsed ? 4 : 150
         if (!collapsed)
             activate()
     }
@@ -872,6 +974,10 @@ Rectangle {
         z: 20
         timeline: timeline
         calendarOpen: timeline.calendarOpen
+        isPlayback: timeline.isPlayback
+        playbackPaused: timeline.playbackPaused
+        playbackReversed: timeline.playbackReversed
+        playbackSpeed: timeline.playbackSpeed
         exportBusy: timeline.exportBusy
         exportPercent: timeline.exportPercent
         onCalendarToggled: {
@@ -892,6 +998,10 @@ Rectangle {
         onExportRequested: timeline.requestExport()
         onClearExportRange: timeline.clearExportRange()
         onCancelExportRequested: timeline.cancelExport()
+        onSkipRequested: function(deltaMs) { timeline.skipPlayback(deltaMs) }
+        onTogglePauseRequested: timeline.togglePlaybackPause()
+        onToggleReverseRequested: timeline.toggleReversePlayback()
+        onSpeedSelected: function(speed) { timeline.selectPlaybackSpeed(speed) }
     }
 
     TimelineRuler {
@@ -1053,7 +1163,8 @@ Rectangle {
             _progressSampleAt = 0
             _progressSampleBytes = 0
             refreshExportUiOpen()
-            frigateRef.exportClip(id, startSec, endSec, path)
+            frigateRef.exportClip(id, startSec, endSec, path,
+                                  timeline.estimateExportBytes(startSec, endSec))
         }
         onRejected: {
             refreshExportUiOpen()

@@ -63,6 +63,8 @@ public:
     void seek(const QString& cameraId, qint64 timestampMs);
     void startPlayback(const QString& cameraId, qint64 timestampMs);
     qint64 currentPosition(const QString& cameraId) const;
+    void setPlaybackPaused(const QString& cameraId, bool paused);
+    void setPlaybackSpeed(const QString& cameraId, double speed);
     void warmRecordings(const QString& cameraId, qint64 timestampMs);
 
     void switchToLive(const QString& cameraId);

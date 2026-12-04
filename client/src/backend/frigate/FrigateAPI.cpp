@@ -1,4 +1,5 @@
 #include "FrigateAPI.h"
+#include "HttpAuth.h"
 
 #include "FrigateCameraManager.h"
 #include "FrigateStreamManager.h"
@@ -6,6 +7,7 @@
 #include "FrigatePlayback.h"
 #include "FrigateOnvif.h"
 
+#include <QCoreApplication>
 #include <QProcess>
 #include <QDebug>
 #include <QNetworkAccessManager>
@@ -22,7 +24,7 @@ FrigateAPI::FrigateAPI(QObject* parent)
     m_timeline      = new FrigateTimeline(this);
     m_playback      = new FrigatePlayback(this);
     m_onvif         = new FrigateOnvif(this);
-    m_exportNet     = new QNetworkAccessManager(this);
+    m_exportNet     = new AuthNetworkAccessManager(this);
 
     connect(m_cameraManager, &FrigateCameraManager::camerasLoaded,
             this, &FrigateAPI::camerasLoaded);
@@ -146,6 +148,11 @@ void FrigateAPI::setModuleServer(const QString& server)
     m_playback->setModuleServer(server);
     m_onvif->setModuleServer(server);
     emit moduleServerChanged();
+}
+
+void FrigateAPI::setHttpCredentials(const QString& username, const QString& password)
+{
+    HttpAuth::setCredentials(username, password);
 }
 
 void FrigateAPI::setServerIp(const QString& ip)
@@ -355,6 +362,16 @@ qint64 FrigateAPI::currentPosition(const QString& cameraId)
     return m_playback->currentPosition(cameraId);
 }
 
+void FrigateAPI::setPlaybackPaused(const QString& cameraId, bool paused)
+{
+    m_playback->setPlaybackPaused(cameraId, paused);
+}
+
+void FrigateAPI::setPlaybackSpeed(const QString& cameraId, double speed)
+{
+    m_playback->setPlaybackSpeed(cameraId, speed);
+}
+
 void FrigateAPI::switchToLive(const QString& cameraId)
 {
     m_playback->switchToLive(cameraId);
@@ -372,7 +389,22 @@ void FrigateAPI::loadModuleInformation()
 
 void FrigateAPI::testRtsp(const QString& url)
 {
-    QString program = "ffmpeg";
+    QString program = QString::fromLocal8Bit(qgetenv("PX_FFMPEG"));
+    if (program.isEmpty())
+        program = QString::fromLocal8Bit(qgetenv("FFMPEG_PATH"));
+    if (program.isEmpty()) {
+        const QString local = QCoreApplication::applicationDirPath()
+                              + QStringLiteral("/ffmpeg")
+#ifdef Q_OS_WIN
+                              + QStringLiteral(".exe")
+#endif
+                              ;
+        if (QFile::exists(local))
+            program = local;
+    }
+    if (program.isEmpty())
+        program = QStringLiteral("ffmpeg");
+
     QStringList args;
     args << "-rtsp_transport" << "tcp"
          << "-i" << url
@@ -452,6 +484,12 @@ bool FrigateAPI::cameraUsingHw(const QString& cameraName, bool fullscreen) const
     return m_streamManager ? m_streamManager->cameraUsingHw(cameraName, fullscreen) : false;
 }
 
+void FrigateAPI::disableHardwareForCamera(const QString& cameraName)
+{
+    if (m_streamManager)
+        m_streamManager->disableHardwareForCamera(cameraName);
+}
+
 bool FrigateAPI::isFullscreenTrueMain(const QString& cameraName) const
 {
     return m_streamManager ? m_streamManager->isFullscreenTrueMain(cameraName) : false;
@@ -478,7 +516,7 @@ void FrigateAPI::finishExport(bool ok, const QString& message, const QString& pa
     }
 
     if (ok && m_exportBytes > 0)
-        emit exportProgress(m_exportBytes, m_exportBytes);
+        emit exportProgress(m_exportBytes, m_exportBytes, m_exportBytes);
 
     emit exportFinished(ok, message, ok ? path : QString());
 }
@@ -511,7 +549,8 @@ void FrigateAPI::cancelExport()
     finishExport(false, QStringLiteral("Export cancelled"), QString(), gen);
 }
 
-void FrigateAPI::exportClip(const QString& cameraId, qint64 startSec, qint64 endSec, const QString& savePath)
+void FrigateAPI::exportClip(const QString& cameraId, qint64 startSec, qint64 endSec,
+                            const QString& savePath, qint64 estimatedBytes)
 {
     if (m_exportActive)
         cancelExport();
@@ -527,6 +566,13 @@ void FrigateAPI::exportClip(const QString& cameraId, qint64 startSec, qint64 end
 
     ++m_exportGen;
     const int gen = m_exportGen;
+    qint64 estimatedTotal = estimatedBytes;
+    if (estimatedTotal <= 0) {
+        const int reportedBitrate = cameraBitrateKbps(cameraId);
+        // Fallback when the timeline has no recording-size data.
+        const int effectiveBitrate = reportedBitrate > 0 ? reportedBitrate : 4096;
+        estimatedTotal = qint64(effectiveBitrate) * (endSec - startSec) / 8;
+    }
     m_exportPath = savePath;
     m_exportBytes = 0;
     m_exportTotalBytes = -1;
@@ -559,20 +605,23 @@ void FrigateAPI::exportClip(const QString& cameraId, qint64 startSec, qint64 end
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                      QNetworkRequest::NoLessSafeRedirectPolicy);
     req.setRawHeader("Accept-Encoding", "identity");
-    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("PX-Open/1.0.8"));
+    req.setHeader(QNetworkRequest::UserAgentHeader,
+                  QStringLiteral("PX-Open/") + QCoreApplication::applicationVersion());
 
     m_exportReply = m_exportNet->get(req);
 
     connect(m_exportReply, &QNetworkReply::downloadProgress, this,
-            [this, gen](qint64 rec, qint64 tot) {
+            [this, gen, estimatedTotal](qint64 rec, qint64 tot) {
         if (gen != m_exportGen || !m_exportActive)
             return;
-        m_exportTotalBytes = tot;
+        // Qt reports total == received when the server sends no Content-Length.
+        // Treat that as unknown so the QML side uses the estimate instead.
+        m_exportTotalBytes = (tot > rec) ? tot : -1;
         const qint64 shown = m_exportBytes > 0 ? m_exportBytes : rec;
-        emit exportProgress(shown, m_exportTotalBytes);
+        emit exportProgress(shown, m_exportTotalBytes, estimatedTotal);
     });
 
-    connect(m_exportReply, &QNetworkReply::readyRead, this, [this, gen]() {
+    connect(m_exportReply, &QNetworkReply::readyRead, this, [this, gen, estimatedTotal]() {
         if (gen != m_exportGen || !m_exportActive || !m_exportFile || !m_exportReply)
             return;
         const QByteArray chunk = m_exportReply->readAll();
@@ -581,7 +630,7 @@ void FrigateAPI::exportClip(const QString& cameraId, qint64 startSec, qint64 end
         const qint64 n = m_exportFile->write(chunk);
         if (n > 0)
             m_exportBytes += n;
-        emit exportProgress(m_exportBytes, m_exportTotalBytes);
+        emit exportProgress(m_exportBytes, m_exportTotalBytes, estimatedTotal);
     });
 
     connect(m_exportReply, &QNetworkReply::finished, this, [this, gen, savePath]() {

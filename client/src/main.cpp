@@ -15,6 +15,7 @@
 #include <QFile>
 #include <QPalette>
 #include <QColor>
+#include <QDebug>
 
 #include "FrigateAPI.h"
 #include "FrigateCameraManager.h"
@@ -33,12 +34,18 @@
 #include "AboutInfo.h"
 #include "LogService.h"
 
+#ifdef Q_OS_WIN
+#  include <windows.h>
+#endif
+
 extern "C" {
 #include <libavutil/log.h>
 }
 
 int main(int argc, char *argv[])
 {
+    qInfo() << "PX Open starting...";
+
 #ifdef Q_OS_WIN
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Direct3D11);
 #else
@@ -144,7 +151,7 @@ int main(int argc, char *argv[])
         QMetaObject::invokeMethod(discovery, "stopDiscovery", Qt::QueuedConnection);
         discoveryThread->quit();
         discoveryThread->wait();
-        frigateStream->stopAllStreams();
+        frigateStream->stopAllStreamsAndWait(3000);
     });
 
     QObject::connect(discovery, &DiscoveryListener::serverFound,

@@ -48,11 +48,11 @@ Item {
     property var layoutList: []
     property string selectedLayoutName: ""
 
-    readonly property var palette: NxStyle
+    readonly property var nx: NxStyle
 
     Rectangle {
         anchors.fill: parent
-        color: palette.background
+        color: nx.background
     }
 
     ColumnLayout {
@@ -104,7 +104,7 @@ Item {
                     anchors.rightMargin: 6
                     anchors.verticalCenter: parent.verticalCenter
                     text: serverName !== "" ? serverName : "No server"
-                    color: palette.text
+                    color: nx.text
                     font.pixelSize: 16
                     elide: Text.ElideRight
                 }
@@ -194,7 +194,7 @@ Item {
             Layout.fillWidth: true
             Layout.topMargin: 16
             text: "Layouts"
-            color: palette.textMuted
+            color: nx.textMuted
             font.pixelSize: 14
             font.bold: true
         }
@@ -217,7 +217,7 @@ Item {
                     width: layoutListView.width
                     height: 44
                     radius: 4
-                    color: (modelData.name === sidebar.selectedLayoutName) ? palette.selected : palette.surfaceAlt
+                    color: (modelData.name === sidebar.selectedLayoutName) ? nx.selected : nx.surfaceAlt
 
                     property string layoutName: modelData.name || ""
 
@@ -228,7 +228,7 @@ Item {
                         anchors.right: parent.right
                         anchors.rightMargin: 8
                         text: layoutRow.layoutName
-                        color: palette.text
+                        color: nx.text
                         font.pixelSize: 17
                         elide: Text.ElideRight
                     }
@@ -275,7 +275,7 @@ Item {
                 anchors.centerIn: parent
                 visible: sidebar.layoutList.length === 0
                 text: "No layouts"
-                color: palette.textMuted
+                color: nx.textMuted
                 font.pixelSize: 13
             }
         }
@@ -285,14 +285,14 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 30
             radius: 4
-            color: saveAsBtn.containsMouse ? palette.surfaceHover : "#333333"
-            border.color: palette.border
+            color: saveAsBtn.containsMouse ? nx.surfaceHover : "#333333"
+            border.color: nx.border
             border.width: 1
 
             Text {
                 anchors.centerIn: parent
                 text: "Save layout as…"
-                color: palette.text
+                color: nx.text
                 font.pixelSize: 12
             }
             MouseArea {
@@ -314,8 +314,8 @@ Item {
         height: 110
         padding: 12
         background: Rectangle {
-            color: palette.surfaceAlt
-            border.color: palette.border
+            color: nx.surfaceAlt
+            border.color: nx.border
             radius: 6
         }
 
@@ -332,12 +332,12 @@ Item {
                 id: layoutNameField
                 width: parent.width
                 placeholderText: "e.g. Front only"
-                color: palette.text
-                selectedTextColor: palette.text
+                color: nx.text
+                selectedTextColor: nx.text
                 selectionColor: NxStyle.accent
                 background: Rectangle {
                     color: "#1A1A1A"
-                    border.color: palette.border
+                    border.color: nx.border
                     radius: 3
                 }
             }
@@ -349,7 +349,7 @@ Item {
                     height: 26
                     radius: 3
                     color: "#444"
-                    Text { anchors.centerIn: parent; text: "Cancel"; color: palette.text; font.pixelSize: 12 }
+                    Text { anchors.centerIn: parent; text: "Cancel"; color: nx.text; font.pixelSize: 12 }
                     MouseArea {
                         anchors.fill: parent
                         onClicked: saveAsDialog.close()
@@ -359,8 +359,8 @@ Item {
                     width: 70
                     height: 26
                     radius: 3
-                    color: palette.accent
-                    Text { anchors.centerIn: parent; text: "Save"; color: palette.text; font.pixelSize: 12 }
+                    color: nx.accent
+                    Text { anchors.centerIn: parent; text: "Save"; color: nx.text; font.pixelSize: 12 }
                     MouseArea {
                         anchors.fill: parent
                         onClicked: {
