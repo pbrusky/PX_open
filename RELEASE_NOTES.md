@@ -1,6 +1,6 @@
 # PX Open Client — Release Notes
 
-## 1.1.0 (in development)
+## 1.1.0 (2026-12-03)
 
 ### Highlights
 
@@ -37,6 +37,14 @@
 ### Upgrading from 1.0.9
 - Replace the client and server module; deployment scripts use `C:\ffmpeg2` and Qt `6.12.1/msvc2022_64` (Windows) or `~/Qt/6.12.1/gcc_64` (Linux).
 - No configuration migration is required.
+- Start the server module with `PX_OPEN_VERSION=1.1.0` (or place `client/version.txt` beside it) so discovery reports the correct version.
+
+### Known issues
+- HTTP Basic auth covers reverse-proxy challenges only; Frigate's `8971` endpoint uses JWT/Bearer login, which is not supported.
+- 4256×1888 H.264 streams exceed current hardware decoder width limits and fall back to software.
+- Server-module Unicode log characters can abort startup on a Windows cp1252 console with redirected stdout; running in a normal console works. Tracked for the next version; source was deliberately unchanged for 1.1.0.
+
+Full commit history for this release: `git log PX_Open_1.0.9..PX_Open_1.1.0`.
 
 ---
 
