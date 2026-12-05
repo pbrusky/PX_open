@@ -34,6 +34,10 @@ public:
     void stopStream(const QString& cameraName);
     void restartStream(const QString& cameraName);
 
+    /** Restart decode workers for every camera that still has a grid and/or
+     *  fullscreen queue, without destroying those queues (keeps QML bindings). */
+    Q_INVOKABLE void restartActiveStreams();
+
     Q_INVOKABLE void stopFullscreenStream(const QString& cameraName);
     Q_INVOKABLE void stopAllFullscreenStreams();
     Q_INVOKABLE void stopAllStreams();
@@ -67,6 +71,7 @@ private:
     static QString statsKey(const QString& cameraName, bool fullscreen);
 
     void stopFullscreenInternal(const QString& cameraName);
+    void stopGridWorkerOnly(const QString& cameraName);
     void startGridWorker(const QString& cameraName, FrameQueue* queue, int attempt);
     void startFullscreenWorker(const QString& cameraName,
                                FrameQueue* queue,
