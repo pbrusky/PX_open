@@ -43,6 +43,7 @@ Item {
     property var cameraList: []
     property string selectedCameraId: ""
     property string serverName: ""
+    property string systemId: ""
 
     // [{ name: "…", cameras: [...] }, ...] — filled from ServerView
     property var layoutList: []
@@ -156,15 +157,19 @@ Item {
                 anchors.fill: parent
                 frigateRef: sidebar.frigateRef
                 cameraList: sidebar.cameraList
-                // Key favorites/groups by the server name (stable across IP
-                // changes), falling back to IP/address when no name is known.
-                serverKey: (sidebar.serverName && sidebar.serverName.length)
-                           ? sidebar.serverName
-                           : ((sidebar.frigateRef
-                               && sidebar.frigateRef.serverIp
-                               && ("" + sidebar.frigateRef.serverIp).length)
-                              ? ("" + sidebar.frigateRef.serverIp)
-                              : "default")
+                // Prefer the server's unique systemId for favorites/groups;
+                // fall back to name + address until module info arrives.
+                // Names are not unique (modules all broadcast "Frigate System").
+                serverKey: (sidebar.systemId && sidebar.systemId.length)
+                           ? ("sys_" + sidebar.systemId)
+                           : ((sidebar.serverName && sidebar.serverName.length)
+                            ? sidebar.serverName
+                            : "default")
+                           + ((sidebar.frigateRef
+                                && sidebar.frigateRef.serverIp
+                                && ("" + sidebar.frigateRef.serverIp).length)
+                               ? ("_" + sidebar.frigateRef.serverIp)
+                               : ""))
                 legacyServerKey: (sidebar.frigateRef
                                   && sidebar.frigateRef.serverIp
                                   && ("" + sidebar.frigateRef.serverIp).length)

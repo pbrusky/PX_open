@@ -20,6 +20,7 @@ from pathlib import Path
 import subprocess
 import urllib.request
 import urllib.error
+import uuid
 
 # ---------------------------------------------------------
 # APP DIRECTORY (source or frozen binary)
@@ -435,8 +436,10 @@ def build_defaults() -> dict:
     return {
         "http_port": int(os.getenv("HTTP_PORT", 8001)),
         "https_port": int(os.getenv("HTTPS_PORT", 8002)),
-        "system_id": "{11111111-2222-3333-4444-555555555555}",
-        "module_id": "{66666666-7777-8888-9999-000000000000}",
+        # Unique per install. Generated once and saved in config.json; an
+        # existing config.json keeps its IDs.
+        "system_id": "{" + str(uuid.uuid4()).upper() + "}",
+        "module_id": "{" + str(uuid.uuid4()).upper() + "}",
         "system_name": "Frigate System",
         "progress_file": os_paths["progress_file"],
 

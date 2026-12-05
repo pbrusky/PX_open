@@ -111,6 +111,11 @@ Item {
             frigateRef.server = api
 
         frigateRef.setModuleServer("http://" + ip + ":" + (modulePort || 8001))
+
+        // Fetch the server's unique systemId so per-server UI state can be
+        // keyed by identity rather than name/IP (also covers auto-connect).
+        if (typeof frigateRef.loadModuleInformation === "function")
+            frigateRef.loadModuleInformation()
     }
 
     function clearClientState() {
@@ -118,6 +123,7 @@ Item {
             mainWindow.cameraList = []
             mainWindow.selectedCameraId = ""
             mainWindow.cameraFullscreenActive = false
+            mainWindow.systemId = ""
         }
         if (sidebar) {
             sidebar.cameraList = []
@@ -141,6 +147,7 @@ Item {
         if (mainWindow) {
             mainWindow.cameraFullscreenActive = false
             mainWindow.serverName = ""
+            mainWindow.systemId = ""
             mainWindow.cameraList = []
             mainWindow.selectedCameraId = ""
         }

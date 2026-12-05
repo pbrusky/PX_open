@@ -99,6 +99,14 @@ Item {
         target: frigateRef
         ignoreUnknownSignals: true
 
+        function onModuleInformationReceived(name, version, status, systemId, moduleId) {
+            if (!mainWindow)
+                return
+            var id = (systemId === undefined || systemId === null) ? "" : ("" + systemId).trim()
+            if (id && id !== "{11111111-2222-3333-4444-555555555555}")
+                mainWindow.systemId = id
+        }
+
         function onCamerasLoaded(list) {
             if (!list)
                 list = []

@@ -43,6 +43,7 @@ ApplicationWindow {
     property string selectedCameraId: ""
     property string pendingRemoveCameraId: ""
     property string serverName: ""
+    property string systemId: ""
     property string _fullscreenCameraKey: ""
     property string _timelinePrefetchCam: ""
 
@@ -242,7 +243,7 @@ ApplicationWindow {
         x: collapsed ? -width : 0
         Behavior on x { NumberAnimation { duration: 200; easing.type: Easing.InOutQuad } }
         visible: mainWindow.onServerView && !mainWindow.cameraFullscreenActive
-        cameraList: mainWindow.cameraList; selectedCameraId: mainWindow.selectedCameraId; serverName: mainWindow.serverName
+        cameraList: mainWindow.cameraList; selectedCameraId: mainWindow.selectedCameraId; serverName: mainWindow.serverName; systemId: mainWindow.systemId
         onCameraSelected: function(cameraId) { mainWindow.selectedCameraId = cameraId }
         onRequestRemoveCamera: function(id) { mainWindow.pendingRemoveCameraId = id; var host = (mainWindow.onServerView) ? contentLoader.item : null; popupManager.openPopup("qrc:/app/resources/qml/components/popups/RemoveCameraPopup.qml", { frigateRef: frigateRef, cameraId: id, popupManager: popupManager, gridHost: host }) }
         onCameraDropped: function(x, y, cameraName) { if (mainWindow.dropHandler) mainWindow.dropHandler.dropCamera(x, y, cameraName) }
