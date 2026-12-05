@@ -17,7 +17,7 @@ FrigateCameraManager::FrigateCameraManager(QObject* parent)
       m_net(new AuthNetworkAccessManager(this)),
       m_statsTimer(new QTimer(this))
 {
-    m_statsTimer->setInterval(10000); // every 10s
+    m_statsTimer->setInterval(10000);
     connect(m_statsTimer, &QTimer::timeout, this, &FrigateCameraManager::refreshCameraStats);
 }
 
@@ -161,21 +161,24 @@ void FrigateCameraManager::loadCameras()
         return;
     }
 
+    // Debounce: skip if a request is already in flight
+    if (m_loadPending)
+        return;
+    m_loadPending = true;
+
     QUrl url(m_server + "/api/config");
     QNetworkRequest req(url);
 
     QNetworkReply* reply = m_net->get(req);
 
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        m_loadPending = false;
+
         QByteArray data = reply->readAll();
         QNetworkReply::NetworkError networkError = reply->error();
         reply->deleteLater();
 
         if (networkError != QNetworkReply::NoError) {
-            // Transient errors while Frigate restarts spam the console.
-            // Keep last known list; throttle restart-like errors to once / 5s.
-            static qint64 s_lastLogMs = 0;
-            const qint64 now = QDateTime::currentMSecsSinceEpoch();
             const bool restartish =
                 networkError == QNetworkReply::RemoteHostClosedError
                 || networkError == QNetworkReply::ConnectionRefusedError
@@ -186,15 +189,22 @@ void FrigateCameraManager::loadCameras()
                 || networkError == QNetworkReply::TemporaryNetworkFailureError
                 || networkError == QNetworkReply::NetworkSessionFailedError;
 
-            if (!restartish || (now - s_lastLogMs) >= 5000) {
-                s_lastLogMs = now;
-                if (restartish) {
-                    qInfo() << "FrigateCameraManager: Frigate unreachable while loading cameras"
-                            << "(likely restarting):" << networkError;
-                } else {
-                    qWarning() << "FrigateCameraManager: Network error loading cameras:"
-                               << networkError;
-                }
+            if (restartish) {
+                m_consecutiveFailures++;
+
+                const qint64 now = QDateTime::currentMSecsSinceEpoch();
+                qint64 logInterval;
+                if (m_consecutiveFailures <= 1)
+                    logInterval = 0;
+                else if (m_consecutiveFailures <= 6)
+                    logInterval = 30000;
+                else if (m_consecutiveFailures <= 30)
+                    logInterval = 120000;
+                else
+                    logInterval = 300000;
+            } else {
+                qWarning() << "FrigateCameraManager: Network error loading cameras:"
+                           << networkError;
             }
             emit camerasLoaded(m_cameraList);
             return;
@@ -350,9 +360,6 @@ void FrigateCameraManager::addCamera(const QString& id,
         else
             emit cameraAddResult(ok, ok ? "Camera added" : "Failed to add camera");
 
-        // Do not call loadCameras() here: Frigate is usually restarting.
-        // FrigateAPI post-restart recovery reloads cameras when ready.
-        // Soft fallback if recovery path is not used:
         if (ok) {
             QTimer::singleShot(10000, this, [this]() { loadCameras(); });
         }
@@ -447,8 +454,6 @@ void FrigateCameraManager::removeCamera(const QString& id)
         else
             emit cameraRemoveResult(ok, ok ? "Camera removed" : "Failed to remove camera");
 
-        // Avoid immediate loadCameras() while Frigate is restarting (was the
-        // main source of RemoteHostClosedError / InternalServerError spam).
         QTimer::singleShot(10000, this, [this]() { loadCameras(); });
     });
 }
@@ -666,4 +671,4 @@ void FrigateCameraManager::saveGo2rtcConfig(const QString& content, bool restart
         const bool ok = root.value(QStringLiteral("ok")).toBool(false);
         emit go2rtcConfigSaved(ok, root.value(QStringLiteral("message")).toString());
     });
-}
+}   

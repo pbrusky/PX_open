@@ -61,12 +61,11 @@ signals:
     void go2rtcConfigLoaded(bool ok, QString content, QString path, QString message);
     void go2rtcConfigSaved(bool ok, QString message);
 
-private slots: // Private slots should be declared after signals (convention)
+private slots:
     void refreshCameraStats();
     void applyStatsPayload(const QByteArray& data);
 
 private:
-    // ADDED: Declaration for the helper function to parse RTSP URLs
     void parseRtspUrl(const QString& url, QString& username, QString& password, QString& ip);
 
     QString m_server;
@@ -79,6 +78,11 @@ private:
     QHash<QString, bool> m_cameraOnline;
     QVariantList m_cameraList;
     QHash<QString, QVariantMap> m_cameraMetadata;
+
+    // Backoff / debounce
+    int     m_consecutiveFailures = 0;
+    qint64  m_lastFailLogMs = 0;
+    bool    m_loadPending = false;
 };
 
-#endif // FRIGATECAMERAMANAGER_H
+#endif // FRIGATECAMERAMANAGER_H   
