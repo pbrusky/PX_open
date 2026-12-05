@@ -124,10 +124,11 @@ Item {
                 ordered.push(names[i])
         }
 
-        var e = readObject(storageKey("expanded"))
-        var nextExpanded = ({ favorites: e.favorites !== false, all: e.all !== false })
+        // Always start with cameras visible. Collapsing a section is temporary
+        // for the current session and is not restored on the next launch.
+        var nextExpanded = ({ favorites: true, all: true })
         for (i = 0; i < ordered.length; i++)
-            nextExpanded["group:" + ordered[i]] = e["group:" + ordered[i]] !== false
+            nextExpanded["group:" + ordered[i]] = true
 
         groups = g
         groupOrder = ordered
