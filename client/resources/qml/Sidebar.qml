@@ -45,6 +45,16 @@ Item {
     property string serverName: ""
     property string systemId: ""
 
+    function treeServerKey() {
+        if (systemId && systemId.length)
+            return "sys_" + systemId
+        var name = (serverName && serverName.length) ? serverName : "default"
+        var ip = (frigateRef && frigateRef.serverIp
+                  && ("" + frigateRef.serverIp).length)
+                 ? ("" + frigateRef.serverIp) : ""
+        return name + (ip ? "_" + ip : "")
+    }
+
     // [{ name: "…", cameras: [...] }, ...] — filled from ServerView
     property var layoutList: []
     property string selectedLayoutName: ""
@@ -160,16 +170,7 @@ Item {
                 // Prefer the server's unique systemId for favorites/groups;
                 // fall back to name + address until module info arrives.
                 // Names are not unique (modules all broadcast "Frigate System").
-                serverKey: (sidebar.systemId && sidebar.systemId.length)
-                           ? ("sys_" + sidebar.systemId)
-                           : ((sidebar.serverName && sidebar.serverName.length)
-                            ? sidebar.serverName
-                            : "default")
-                           + ((sidebar.frigateRef
-                                && sidebar.frigateRef.serverIp
-                                && ("" + sidebar.frigateRef.serverIp).length)
-                               ? ("_" + sidebar.frigateRef.serverIp)
-                               : ""))
+                serverKey: treeServerKey()
                 legacyServerKey: (sidebar.frigateRef
                                   && sidebar.frigateRef.serverIp
                                   && ("" + sidebar.frigateRef.serverIp).length)
