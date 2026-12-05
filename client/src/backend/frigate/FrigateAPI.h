@@ -94,6 +94,7 @@ public:
     Q_INVOKABLE void stopPlayback(const QString& cameraId);
 
     Q_INVOKABLE void loadModuleInformation();
+    Q_INVOKABLE void checkRestartStatus();
     Q_INVOKABLE void testRtsp(const QString& url);
 
     Q_INVOKABLE void loadFrigateConfig();
@@ -116,6 +117,7 @@ signals:
     void cameraAddResult(bool ok, QString message);
     void cameraEditResult(bool ok, QString message);
     void cameraRemoveResult(bool ok, QString message);
+    void restartStatusResult(bool running);
 
     void cameraOnline(QString id);
     void cameraOffline(QString id);

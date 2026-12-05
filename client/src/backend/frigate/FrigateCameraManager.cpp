@@ -171,10 +171,9 @@ void FrigateCameraManager::loadCameras()
 
         if (networkError != QNetworkReply::NoError) {
             qWarning() << "FrigateCameraManager: Network error loading cameras:" << networkError;
-            // Emit empty list or error signal to client
-            emit camerasLoaded(QVariantList());
-            clearCameraOnlineState();
-            m_statsTimer->stop();
+            // Transient error (e.g. Frigate restarting): keep the last known
+            // camera list and online states so cameras do not go offline.
+            emit camerasLoaded(m_cameraList);
             return;
         }
 
@@ -438,6 +437,27 @@ QVariantList FrigateCameraManager::getCameraList() const
 QVariantMap FrigateCameraManager::getCameraMetadata(const QString& id) const
 {
     return m_cameraMetadata.value(id);
+}
+
+void FrigateCameraManager::checkRestartStatus()
+{
+    if (m_moduleServer.isEmpty()) {
+        emit restartStatusResult(false);
+        return;
+    }
+
+    QUrl endpoint(m_moduleServer + QStringLiteral("/api/restartStatus"));
+    QNetworkRequest req(endpoint);
+    QNetworkReply* reply = m_net->get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        bool running = false;
+        if (reply->error() == QNetworkReply::NoError) {
+            const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+            running = doc.object().value(QStringLiteral("restarting")).toBool(false);
+        }
+        reply->deleteLater();
+        emit restartStatusResult(running);
+    });
 }
 
 void FrigateCameraManager::loadModuleInformation()

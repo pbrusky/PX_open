@@ -119,6 +119,8 @@ FrigateAPI::FrigateAPI(QObject* parent)
 
     connect(m_cameraManager, &FrigateCameraManager::moduleInformationReceived,
             this, &FrigateAPI::moduleInformationReceived);
+    connect(m_cameraManager, &FrigateCameraManager::restartStatusResult,
+            this, &FrigateAPI::restartStatusResult);
 }
 
 FrigateAPI::~FrigateAPI()
@@ -385,6 +387,11 @@ void FrigateAPI::stopPlayback(const QString& cameraId)
 void FrigateAPI::loadModuleInformation()
 {
     m_cameraManager->loadModuleInformation();
+}
+
+void FrigateAPI::checkRestartStatus()
+{
+    m_cameraManager->checkRestartStatus();
 }
 
 void FrigateAPI::testRtsp(const QString& url)

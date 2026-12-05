@@ -353,16 +353,15 @@ def add_camera(cam_id, main_url="", record=True, sub_url=""):
             "cameraId": cam_id,
         }
 
-    try:
-        force_restart_and_wait()
-    except Exception as e:
-        print(f"[add_camera] restart ERROR: {e}")
-
+    # The HTTP reply is sent immediately; frigate_server.py starts the
+    # container restart in a background thread so the client can show its
+    # restart overlay while the work actually happens.
     print(f"[add_camera] ===== done ok=True camera={cam_id} =====")
     return {
         "event": "cameraAddResult",
         "status": "ok",
         "ok": True,
+        "restarting": True,
         "message": f"Camera {cam_id} added",
         "cameraId": cam_id,
     }

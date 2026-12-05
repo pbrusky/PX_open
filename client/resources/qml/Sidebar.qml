@@ -100,6 +100,10 @@ Item {
                     onTriggered: sidebar.navigate("editGo2rtcConfig")
                 }
                 LargeMenuItem {
+                    text: "Reload Cameras"
+                    onTriggered: sidebar.navigate("reloadCameras")
+                }
+                LargeMenuItem {
                     text: "Disconnect"
                     onTriggered: sidebar.navigate("disconnect")
                 }

@@ -509,12 +509,11 @@ Item {
                 rtspStatus.text = "Camera added successfully"
                 rtspStatus.color = NxStyle.online
 
-                if (popupRoot.popupManager) {
+                // MainWindowConnections owns the shared restart overlay.
+                if (popupRoot.popupManager)
                     popupRoot.popupManager.closePopup()
-                    popupRoot.popupManager.openRestartFrigatePopup()
-                } else {
+                else
                     popupRoot.visible = false
-                }
             } else {
                 rtspStatus.text = message
                 rtspStatus.color = NxStyle.offline

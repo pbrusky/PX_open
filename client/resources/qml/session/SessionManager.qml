@@ -231,7 +231,13 @@ Item {
         if (mainWindow)
             mainWindow.cameraFullscreenActive = false
 
-        stopAllStreams()
+        // Stop and join decode threads before the server view is destroyed.
+        if (frigateRef) {
+            if (typeof frigateRef.stopAllFullscreenStreams === "function")
+                frigateRef.stopAllFullscreenStreams()
+            if (typeof frigateRef.stopAllStreamsAndWait === "function")
+                frigateRef.stopAllStreamsAndWait(3000)
+        }
         if (frigateRef && typeof frigateRef.setHttpCredentials === "function")
             frigateRef.setHttpCredentials("", "")
         goToStartupPage()

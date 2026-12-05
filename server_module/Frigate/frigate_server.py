@@ -40,6 +40,34 @@ except Exception as e:
 HOST = "0.0.0.0"
 DISCOVERY_PORT = 3666
 
+# All config-changing endpoints reply immediately and restart containers in a
+# background thread. Clients poll /api/restartStatus to follow the restart.
+_restart_lock = threading.Lock()
+_restart_state = {"running": False, "reason": ""}
+
+
+def _restart_in_background(reason=""):
+    """Start one shared restart worker; ignore duplicate requests."""
+    with _restart_lock:
+        if _restart_state["running"]:
+            return False
+        _restart_state["running"] = True
+        _restart_state["reason"] = reason or "restart"
+
+    def worker():
+        try:
+            print(f"[restart] background start ({_restart_state['reason']})")
+            restart_frigate()
+        except Exception as e:
+            print(f"[restart] background ERROR: {e}")
+        finally:
+            with _restart_lock:
+                _restart_state["running"] = False
+                _restart_state["reason"] = ""
+
+    threading.Thread(target=worker, daemon=True).start()
+    return True
+
 # ONVIF scans run in the background; clients poll /api/onvifProgress?jobId=...
 _onvif_jobs = {}
 _onvif_jobs_lock = threading.Lock()
@@ -292,41 +320,57 @@ class VMSHandler(http.server.BaseHTTPRequestHandler):
                     return self.send_json({"rtsp": None})
 
             if self.path == "/api/addCamera":
-                return self.send_json(add_camera(
+                result = add_camera(
                     data.get("id"),
                     data.get("rtsp"),
                     bool(data.get("record", True)),
                     data.get("rtsp_sub"),
-                ))
+                )
+                if result.get("ok"):
+                    _restart_in_background("add camera")
+                result["restarting"] = bool(result.get("ok"))
+                return self.send_json(result)
 
             if self.path == "/api/editCamera":
-                return self.send_json(edit_camera(
+                result = edit_camera(
                     data.get("id"),
                     data.get("rtsp"),
                     data.get("rtsp_sub"),
                     bool(data.get("record", True)),
-                ))
+                )
+                if result.get("ok"):
+                    _restart_in_background("edit camera")
+                result["restarting"] = bool(result.get("ok"))
+                return self.send_json(result)
 
             if self.path == "/api/removeCamera":
-                return self.send_json(remove_camera(data.get("id")))
+                result = remove_camera(data.get("id"))
+                if result.get("ok"):
+                    _restart_in_background("remove camera")
+                result["restarting"] = bool(result.get("ok"))
+                return self.send_json(result)
 
             if self.path == "/api/saveFrigateConfig":
-                return self.send_json(save_frigate_config(
-                    data.get("content"),
-                    restart=bool(data.get("restart", True)),
-                ))
+                want_restart = bool(data.get("restart", True))
+                result = save_frigate_config(data.get("content"), restart=False)
+                if result.get("ok") and want_restart:
+                    _restart_in_background("save Frigate config")
+                result["restarting"] = bool(result.get("ok")) and want_restart
+                return self.send_json(result)
 
             if self.path == "/api/saveGo2rtcConfig":
-                return self.send_json(save_go2rtc_config(
-                    data.get("content"),
-                    restart=bool(data.get("restart", True)),
-                ))
+                want_restart = bool(data.get("restart", True))
+                result = save_go2rtc_config(data.get("content"), restart=False)
+                if result.get("ok") and want_restart:
+                    _restart_in_background("save go2rtc config")
+                result["restarting"] = bool(result.get("ok")) and want_restart
+                return self.send_json(result)
 
             if self.path == "/api/restartFrigate":
-                return self.send_json({"success": restart_frigate()})
+                return self.send_json({"success": _restart_in_background("manual restart")})
 
             if self.path == "/api/restartGo2rtc":
-                return self.send_json({"success": restart_go2rtc()})
+                return self.send_json({"success": _restart_in_background("manual go2rtc restart")})
 
             return self.send_json({"status": "ok"})
 
@@ -337,6 +381,14 @@ class VMSHandler(http.server.BaseHTTPRequestHandler):
             return self.send_json({"status": "error", "message": str(e)}, code=500)
 
     def do_GET(self):
+        if self.path.startswith("/api/restartStatus"):
+            with _restart_lock:
+                state = dict(_restart_state)
+            return self.send_json({
+                "restarting": bool(state["running"]),
+                "reason": state["reason"],
+            })
+
         if self.path.startswith("/api/moduleInformation"):
             return self.send_json({
                 "reply": {

@@ -520,14 +520,18 @@ void FrigateStreamManager::stopAllStreamsAndWait(int timeoutMs)
 
     QList<FFmpegWorker*> workers;
     QList<QThread*> threads;
+    QHash<QThread*, QString> threadKeys;
 
     auto harvest = [&](QHash<QString, FFmpegWorker*>& wh,
                        QHash<QString, QThread*>& th) {
         const QStringList keys = wh.keys();
         for (const QString& k : keys) {
             workers.append(wh.take(k));
-            if (th.contains(k))
-                threads.append(th.take(k));
+            if (th.contains(k)) {
+                QThread* t = th.take(k);
+                threads.append(t);
+                threadKeys.insert(t, k);
+            }
         }
         th.clear();
     };
@@ -557,6 +561,7 @@ void FrigateStreamManager::stopAllStreamsAndWait(int timeoutMs)
             t->quit();
     }
 
+    QSet<QString> stillRunning;
     const qint64 startMs = QDateTime::currentMSecsSinceEpoch();
     for (QThread* t : threads) {
         if (!t)
@@ -567,22 +572,31 @@ void FrigateStreamManager::stopAllStreamsAndWait(int timeoutMs)
             qWarning() << "[FrigateStreamManager] Decode thread still running after"
                        << waitMs << "ms; allowing 1000ms more to exit";
             if (!t->wait(1000)) {
-                qWarning() << "[FrigateStreamManager] Terminating stuck decode thread";
-                t->terminate();
-                t->wait(300);
+                // Force-terminating a Qt thread can crash inside QtCore. The
+                // worker has already had its signals disconnected and has
+                // stopDecoding() set, so let it finish on its own. Keep its
+                // queue alive until then to avoid a use-after-free.
+                qWarning() << "[FrigateStreamManager] Decode thread still running; leaving it to exit naturally";
+                const QString key = threadKeys.value(t);
+                if (!key.isEmpty())
+                    stillRunning.insert(key);
             }
         }
     }
 
-    // Workers have stopped; queues can no longer receive frames.
-    auto dropQueues = [](QHash<QString, FrameQueue*>& qs) {
-        for (FrameQueue* q : qs) {
+    // Drop queues only for workers that actually stopped. A still-running
+    // worker may write to its queue until it unwinds from a blocking read.
+    auto dropQueues = [&stillRunning](QHash<QString, FrameQueue*>& qs) {
+        const QStringList keys = qs.keys();
+        for (const QString& key : keys) {
+            if (stillRunning.contains(key))
+                continue;
+            FrameQueue* q = qs.take(key);
             if (!q)
                 continue;
             q->setParent(nullptr);
             q->deleteLater();
         }
-        qs.clear();
     };
     dropQueues(m_queues);
     dropQueues(m_fullscreenQueues);

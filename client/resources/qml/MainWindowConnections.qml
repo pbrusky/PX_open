@@ -13,6 +13,8 @@ Item {
     property var popupManager
 
     property bool restartInProgress: false
+    property bool restartDoneHandled: false
+    property int postRestartAttempts: 0
     property real restartStartedAt: 0
 
     function dismissCurrentPopup() {
@@ -28,6 +30,8 @@ Item {
         dismissCurrentPopup()
 
         restartInProgress = true
+        restartDoneHandled = false
+        postRestartAttempts = 0
         restartStartedAt = Date.now()
 
         if (restartPopup) {
@@ -40,6 +44,9 @@ Item {
 
         restartMaxTimer.restart()
         pollDelayTimer.restart()
+        restartStatusTimer.restart()
+        if (frigateRef && typeof frigateRef.checkRestartStatus === "function")
+            frigateRef.checkRestartStatus()
     }
 
     function startRestartFlow() {
@@ -54,6 +61,11 @@ Item {
             pollDelayTimer.stop()
         if (restartMaxTimer.running)
             restartMaxTimer.stop()
+        if (restartStatusTimer.running)
+            restartStatusTimer.stop()
+        if (postRestartRetryTimer.running)
+            postRestartRetryTimer.stop()
+        postRestartAttempts = 0
 
         if (frigatePollTimer && frigatePollTimer.running)
             frigatePollTimer.stop()
@@ -95,6 +107,38 @@ Item {
         }
     }
 
+    Timer {
+        id: restartStatusTimer
+        interval: 1000
+        repeat: true
+        onTriggered: {
+            if (!restartInProgress)
+                return
+            if (frigateRef && typeof frigateRef.checkRestartStatus === "function")
+                frigateRef.checkRestartStatus()
+        }
+    }
+
+    Timer {
+        id: postRestartRetryTimer
+        interval: 2000
+        repeat: true
+        onTriggered: {
+            if (!restartInProgress) {
+                stop()
+                return
+            }
+            postRestartAttempts++
+            if (postRestartAttempts > 60) {
+                stop()
+                stopRestartFlow()
+                return
+            }
+            if (frigateRef)
+                frigateRef.loadCameras()
+        }
+    }
+
     Connections {
         target: frigateRef
         ignoreUnknownSignals: true
@@ -105,6 +149,18 @@ Item {
             var id = (systemId === undefined || systemId === null) ? "" : ("" + systemId).trim()
             if (id && id !== "{11111111-2222-3333-4444-555555555555}")
                 mainWindow.systemId = id
+        }
+
+        function onRestartStatusResult(running) {
+            if (!restartInProgress || running || restartDoneHandled)
+                return
+            if (Date.now() - restartStartedAt < 1500)
+                return
+            restartDoneHandled = true
+            postRestartAttempts = 0
+            if (frigateRef)
+                frigateRef.loadCameras()
+            postRestartRetryTimer.restart()
         }
 
         function onCamerasLoaded(list) {
@@ -124,12 +180,9 @@ Item {
             mainWindow.camerasLoaded(list)
 
             if (restartInProgress) {
-                var elapsed = Date.now() - restartStartedAt
-                // Wait until Frigate is actually back with cameras.
-                // Empty list means Frigate is still down — keep polling.
-                if (list.length > 0 && elapsed >= 4000) {
-                    stopRestartFlow()
-                } else if (elapsed >= 90000) {
+                // Keep the overlay up until cameras actually come back.
+                if (restartDoneHandled && list.length > 0) {
+                    postRestartRetryTimer.stop()
                     stopRestartFlow()
                 }
                 return
