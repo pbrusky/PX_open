@@ -283,8 +283,11 @@ def upsert_frigate_camera(cam_id, main_url, sub_url, record=True):
         main = sub
 
     dual = bool(main and sub and main != sub)
-    detect_path = f"rtsp://127.0.0.1:8554/{cam_id}"
-    record_path = f"rtsp://127.0.0.1:8554/{cam_id}_main" if dual else detect_path
+    # Frigate must read the camera directly. The 127.0.0.1:8554 go2rtc
+    # restream paths only work when Frigate's own go2rtc has those streams;
+    # with a standalone go2rtc they leave the camera offline in the UI.
+    detect_path = sub
+    record_path = main if dual else sub
 
     cameras = cfg.get("cameras")
     if not isinstance(cameras, dict):
@@ -300,8 +303,8 @@ def upsert_frigate_camera(cam_id, main_url, sub_url, record=True):
 
     if dual:
         cam["ffmpeg"]["inputs"] = [
-            {"path": detect_path, "input_args": "preset-rtsp-restream", "roles": ["detect"]},
-            {"path": record_path, "input_args": "preset-rtsp-restream", "roles": ["record"]},
+            {"path": detect_path, "input_args": "preset-rtsp-generic", "roles": ["detect"]},
+            {"path": record_path, "input_args": "preset-rtsp-generic", "roles": ["record"]},
         ]
         cam["live"]["streams"] = {
             "Sub Stream": cam_id,
@@ -311,7 +314,7 @@ def upsert_frigate_camera(cam_id, main_url, sub_url, record=True):
         cam["ffmpeg"]["inputs"] = [
             {
                 "path": detect_path,
-                "input_args": "preset-rtsp-restream",
+                "input_args": "preset-rtsp-generic",
                 "roles": ["detect", "record"],
             }
         ]
