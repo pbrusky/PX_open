@@ -264,8 +264,6 @@ Item {
             Popup {
                 id: layoutMenu
                 property string layoutName: ""
-                x: layoutMenu.openX - 120
-                y: layoutMenu.openY
                 width: 240
                 height: layoutMenuCol.height + 20
                 padding: 10
@@ -339,6 +337,8 @@ Item {
                         onClicked: function(mouse) {
                             if (mouse.button === Qt.RightButton) {
                                 layoutMenu.layoutName = layoutRow.layoutName
+                                layoutMenu.x = layoutRow.x + mouse.x
+                                layoutMenu.y = layoutRow.y + mouse.y
                                 layoutMenu.open()
                                 return
                             }
