@@ -7,6 +7,7 @@ the client can show the RestartPopup while Frigate comes back up.
 """
 from __future__ import annotations
 
+import os
 import time
 import shutil
 import threading
@@ -59,7 +60,10 @@ def _backup_configs() -> tuple[str | None, str | None]:
     try:
         src = Path(FRIGATE_CONFIG_PATH)
         if src.exists():
-            dest_dir = Path(GO2RTC_CONFIG_PATH).parent / "config"
+            if os.name == "nt":
+                dest_dir = Path(GO2RTC_CONFIG_PATH).parent / "config"
+            else:
+                dest_dir = Path(FRIGATE_CONFIG_PATH).parent
             dest_dir.mkdir(parents=True, exist_ok=True)
             dest = dest_dir / f"config.yml.bak_{stamp}"
             shutil.copy2(src, dest)
@@ -75,7 +79,10 @@ def _mirror_config_file(src: Path) -> None:
     try:
         if not src.exists():
             return
-        dest_dir = Path(GO2RTC_CONFIG_PATH).parent / "config"
+        if os.name == "nt":
+            dest_dir = Path(GO2RTC_CONFIG_PATH).parent / "config"
+        else:
+            dest_dir = Path(FRIGATE_CONFIG_PATH).parent
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest = dest_dir / "config.yml"
         shutil.copy2(src, dest)
