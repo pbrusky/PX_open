@@ -27,3 +27,4 @@ This applies to `client/` (C++/QML) and `server_module/Frigate/` (Python).
 - Always ask the user before making major code changes. Describe what you plan
   to change and wait for confirmation. Small, clearly-scoped fixes and edits the
   user explicitly requested do not need a separate confirmation.
+- This is to be like NX Witeness
