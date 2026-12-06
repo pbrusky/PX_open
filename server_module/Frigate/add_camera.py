@@ -278,17 +278,8 @@ def upsert_frigate_camera(cam_id, main_url, sub_url, record=True):
     cameras[cam_id] = cam
     cfg["cameras"] = cameras
 
-    go2 = cfg.get("go2rtc")
-    if not isinstance(go2, dict):
-        go2 = {}
-    emb = go2.get("streams")
-    if not isinstance(emb, dict):
-        emb = {}
-    emb[cam_id] = sub
-    if dual:
-        emb[f"{cam_id}_main"] = main
-    go2["streams"] = emb
-    cfg["go2rtc"] = go2
+    # Streams belong only in the standalone go2rtc config (written by
+    # upsert_go2rtc_streams). Do not embed them in config.yml as well.
 
     if "record" not in cfg or not isinstance(cfg["record"], dict):
         cfg["record"] = {"enabled": True}
