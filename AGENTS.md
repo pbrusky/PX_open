@@ -1,5 +1,9 @@
 # Repository instructions
 
+# RULES
+- DO NOT modify, edit, delete, or rewrite this file (AGENTS.md).
+- Before ANY tool call that writes or edits a file: output a PLAN and WAIT for explicit user OK.   
+
 ## Cross-platform: Windows AND Linux
 
 Every code change in this repository must work on **both Windows and Linux**.
