@@ -26,18 +26,48 @@ Item {
     signal cameraDropped(real x, real y, string cameraName)
     signal cameraStatusRequested()
 
-    component LargeMenuItem: MenuItem {
-        implicitWidth: 240
-        implicitHeight: 50
-        contentItem: Text {
+    //
+    // Reusable menu row
+    //
+    component MenuRow: Item {
+        property string text: ""
+        property bool hovered: false
+        signal clicked()
+
+        width: 220
+        height: 46
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 4
+            color: hovered ? NxStyle.accent : "transparent"
+        }
+
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: parent.left
+            anchors.leftMargin: 14
             text: parent.text
             color: parent.hovered ? "#FFFFFF" : "#E0E0E0"
-            font.pixelSize: 17
-            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: 16
         }
-        background: Rectangle {
-            color: parent.hovered ? NxStyle.accent : "transparent"
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            onEntered: parent.hovered = true
+            onExited: parent.hovered = false
+            onClicked: parent.clicked()
         }
+    }
+
+    //
+    // Reusable separator
+    //
+    component MenuSep: Rectangle {
+        width: 220
+        height: 1
+        color: "#444444"
     }
 
     property var cameraList: []
@@ -77,35 +107,51 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 28
 
-            Menu {
+            //
+            // Server name context menu (Popup)
+            //
+            Popup {
                 id: serverNameContextMenu
                 x: caretButton.x + caretButton.width - width
                 y: caretButton.y + caretButton.height
-                topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
+                width: 240
+                height: serverMenuCol.height + 20
+                padding: 10
+                background: Rectangle {
+                    color: "#2A2A2A"
+                    border.color: "#444444"
+                    border.width: 1
+                    radius: 6
+                }
 
-                LargeMenuItem {
-                    text: "Camera Status"
-                    onTriggered: sidebar.cameraStatusRequested()
-                }
-                LargeMenuItem {
-                    text: "Add Camera"
-                    onTriggered: sidebar.navigate("addCamera")
-                }
-                LargeMenuItem {
-                    text: "Edit Frigate Config"
-                    onTriggered: sidebar.navigate("editFrigateConfig")
-                }
-                LargeMenuItem {
-                    text: "Edit go2rtc Config"
-                    onTriggered: sidebar.navigate("editGo2rtcConfig")
-                }
-                LargeMenuItem {
-                    text: "Reload Cameras"
-                    onTriggered: sidebar.navigate("reloadCameras")
-                }
-                LargeMenuItem {
-                    text: "Disconnect"
-                    onTriggered: sidebar.navigate("disconnect")
+                Column {
+                    id: serverMenuCol
+                    spacing: 4
+
+                    MenuRow {
+                        text: "Camera Status"
+                        onClicked: { serverNameContextMenu.close(); sidebar.cameraStatusRequested() }
+                    }
+                    MenuRow {
+                        text: "Add Camera"
+                        onClicked: { serverNameContextMenu.close(); sidebar.navigate("addCamera") }
+                    }
+                    MenuRow {
+                        text: "Edit Frigate Config"
+                        onClicked: { serverNameContextMenu.close(); sidebar.navigate("editFrigateConfig") }
+                    }
+                    MenuRow {
+                        text: "Edit go2rtc Config"
+                        onClicked: { serverNameContextMenu.close(); sidebar.navigate("editGo2rtcConfig") }
+                    }
+                    MenuRow {
+                        text: "Reload Cameras"
+                        onClicked: { serverNameContextMenu.close(); sidebar.navigate("reloadCameras") }
+                    }
+                    MenuRow {
+                        text: "Disconnect"
+                        onClicked: { serverNameContextMenu.close(); sidebar.navigate("disconnect") }
+                    }
                 }
             }
 
@@ -171,9 +217,6 @@ Item {
                 anchors.fill: parent
                 frigateRef: sidebar.frigateRef
                 cameraList: sidebar.cameraList
-                // Prefer the server's unique systemId for favorites/groups;
-                // fall back to name + address until module info arrives.
-                // Names are not unique (modules all broadcast "Frigate System").
                 serverKey: treeServerKey()
                 legacyServerKey: (sidebar.frigateRef
                                   && sidebar.frigateRef.serverIp
@@ -213,7 +256,54 @@ Item {
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.preferredHeight: 1      // ~20% of the space; cameras get ~80%
+            Layout.preferredHeight: 1
+
+            //
+            // Layout context menu (Popup)
+            //
+            Popup {
+                id: layoutMenu
+                property string layoutName: ""
+                x: layoutMenu.openX - 120
+                y: layoutMenu.openY
+                width: 240
+                height: layoutMenuCol.height + 20
+                padding: 10
+                background: Rectangle {
+                    color: "#2A2A2A"
+                    border.color: "#444444"
+                    border.width: 1
+                    radius: 6
+                }
+
+                Column {
+                    id: layoutMenuCol
+                    spacing: 4
+
+                    MenuRow {
+                        text: "Load"
+                        onClicked: {
+                            layoutMenu.close()
+                            sidebar.selectedLayoutName = layoutMenu.layoutName
+                            sidebar.navigate("loadLayout:" + layoutMenu.layoutName)
+                        }
+                    }
+                    MenuRow {
+                        text: "Overwrite with current grid"
+                        onClicked: {
+                            layoutMenu.close()
+                            sidebar.navigate("saveLayoutAs:" + layoutMenu.layoutName)
+                        }
+                    }
+                    MenuRow {
+                        text: "Delete"
+                        onClicked: {
+                            layoutMenu.close()
+                            sidebar.navigate("deleteLayout:" + layoutMenu.layoutName)
+                        }
+                    }
+                }
+            }
 
             ListView {
                 id: layoutListView
@@ -254,27 +344,6 @@ Item {
                             }
                             sidebar.selectedLayoutName = layoutRow.layoutName
                             sidebar.navigate("loadLayout:" + layoutRow.layoutName)
-                        }
-                    }
-
-                    Menu {
-                        id: layoutMenu
-                        property string layoutName: ""
-                        topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
-                        LargeMenuItem {
-                            text: "Load"
-                            onTriggered: {
-                                sidebar.selectedLayoutName = layoutMenu.layoutName
-                                sidebar.navigate("loadLayout:" + layoutMenu.layoutName)
-                            }
-                        }
-                        LargeMenuItem {
-                            text: "Overwrite with current grid"
-                            onTriggered: sidebar.navigate("saveLayoutAs:" + layoutMenu.layoutName)
-                        }
-                        LargeMenuItem {
-                            text: "Delete"
-                            onTriggered: sidebar.navigate("deleteLayout:" + layoutMenu.layoutName)
                         }
                     }
                 }
@@ -388,4 +457,4 @@ Item {
         }
         onOpened: layoutNameField.forceActiveFocus()
     }
-}
+}   

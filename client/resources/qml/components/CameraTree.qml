@@ -21,18 +21,48 @@ Item {
 
     readonly property var nx: NxStyle
 
-    component LargeMenuItem: MenuItem {
-        implicitWidth: 240
-        implicitHeight: 50
-        contentItem: Text {
+    //
+    // Reusable menu row
+    //
+    component MenuRow: Item {
+        property string text: ""
+        property bool hovered: false
+        signal clicked()
+
+        width: 220
+        height: 46
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 4
+            color: hovered ? NxStyle.accent : "transparent"
+        }
+
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: parent.left
+            anchors.leftMargin: 14
             text: parent.text
-            color: parent.hovered ? "#FFFFFF" : nx.text
-            font.pixelSize: 17
-            verticalAlignment: Text.AlignVCenter
+            color: parent.hovered ? "#FFFFFF" : "#E0E0E0"
+            font.pixelSize: 16
         }
-        background: Rectangle {
-            color: parent.hovered ? nx.accent : "transparent"
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            onEntered: parent.hovered = true
+            onExited: parent.hovered = false
+            onClicked: parent.clicked()
         }
+    }
+
+    //
+    // Reusable separator
+    //
+    component MenuSep: Rectangle {
+        width: 220
+        height: 1
+        color: "#444444"
     }
 
     Settings {
@@ -87,8 +117,6 @@ Item {
         settings.setValue(k, JSON.stringify(value))
     }
 
-    // Older versions keyed these settings by IP. Copy them over to the
-    // server-name key so favorites survive an IP change.
     function migrateLegacyKeys() {
         if (!legacyServerKey || legacyServerKey === serverKey)
             return
@@ -124,8 +152,6 @@ Item {
                 ordered.push(names[i])
         }
 
-        // Always start with cameras visible. Collapsing a section is temporary
-        // for the current session and is not restored on the next launch.
         var nextExpanded = ({ favorites: true, all: true })
         for (i = 0; i < ordered.length; i++)
             nextExpanded["group:" + ordered[i]] = true
@@ -387,7 +413,6 @@ Item {
         var rows = []
         var cams = allCameras()
 
-        // Favorites first — always visible when populated (NX style).
         if (favoriteIds.length > 0) {
             var favs = []
             for (var f = 0; f < favoriteIds.length; f++) {
@@ -455,7 +480,7 @@ Item {
     onServerKeyChanged: loadState()
     onLegacyServerKeyChanged: loadState()
     onCameraListChanged: rebuild()
-    onSelectedCameraIdChanged: { /* highlight is bound directly in the delegate */ }
+    onSelectedCameraIdChanged: { }
 
     // ------------------------------------------------------------------
     // UI
@@ -769,8 +794,6 @@ Item {
 
     // ------------------------------------------------------------------
     // Camera status (live signal driven)
-    // A configured camera is shown as online until a stream reports a
-    // failure; only then is it marked offline.
     // ------------------------------------------------------------------
     property var onlineState: ({})
     property var decodeState: ({})
@@ -828,179 +851,170 @@ Item {
     }
 
     // ------------------------------------------------------------------
-    // Menus
+    // Menus (all Popup-based)
     // ------------------------------------------------------------------
-    Menu {
+
+    // Camera right-click menu
+    Popup {
         id: cameraMenu
         property string cameraId: ""
-        title: cameraId
-        topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
-
-        LargeMenuItem {
-            text: "Open fullscreen"
-            onTriggered: tree.cameraFullscreenRequested(cameraMenu.cameraId)
-        }
-        LargeMenuItem {
-            text: isFavorite(cameraMenu.cameraId) ? "Remove from Favorites" : "Add to Favorites"
-            onTriggered: toggleFavorite(cameraMenu.cameraId)
+        width: 260
+        height: cameraMenuCol.height + 20
+        padding: 10
+        background: Rectangle {
+            color: "#2A2A2A"
+            border.color: "#444444"
+            border.width: 1
+            radius: 6
         }
 
-        LargeMenuItem {
-            text: "Add to group"
-            onTriggered: {
-                assignMenu.x = cameraMenu.x + cameraMenu.width - 8
-                assignMenu.y = cameraMenu.y
-                assignMenu.open()
+        Column {
+            id: cameraMenuCol
+            spacing: 4
+
+            MenuRow {
+                text: "Open fullscreen"
+                onClicked: { cameraMenu.close(); tree.cameraFullscreenRequested(cameraMenu.cameraId) }
             }
-        }
-
-        LargeMenuItem {
-            text: "Remove from group"
-            onTriggered: {
-                unassignMenu.x = cameraMenu.x + cameraMenu.width - 8
-                unassignMenu.y = cameraMenu.y
-                unassignMenu.open()
+            MenuRow {
+                text: isFavorite(cameraMenu.cameraId) ? "Remove from Favorites" : "Add to Favorites"
+                onClicked: { cameraMenu.close(); toggleFavorite(cameraMenu.cameraId) }
             }
-        }
-
-        MenuSeparator {}
-        LargeMenuItem {
-            text: "Edit Camera"
-            onTriggered: tree.navigate("editCamera:" + cameraMenu.cameraId)
-        }
-        LargeMenuItem {
-            text: "Remove Camera"
-            onTriggered: tree.requestRemoveCamera(cameraMenu.cameraId)
+            MenuRow {
+                text: "Add to group"
+                onClicked: {
+                    assignMenu.cameraId = cameraMenu.cameraId
+                    assignMenu.x = cameraMenu.x
+                    assignMenu.y = cameraMenu.y + cameraMenu.height
+                    cameraMenu.close()
+                    assignMenu.open()
+                }
+            }
+            MenuRow {
+                text: "Remove from group"
+                onClicked: {
+                    unassignMenu.cameraId = cameraMenu.cameraId
+                    unassignMenu.x = cameraMenu.x
+                    unassignMenu.y = cameraMenu.y + cameraMenu.height
+                    cameraMenu.close()
+                    unassignMenu.open()
+                }
+            }
+            MenuSep {}
+            MenuRow {
+                text: "Edit Camera"
+                onClicked: { cameraMenu.close(); tree.navigate("editCamera:" + cameraMenu.cameraId) }
+            }
+            MenuRow {
+                text: "Remove Camera"
+                onClicked: { cameraMenu.close(); tree.requestRemoveCamera(cameraMenu.cameraId) }
+            }
         }
     }
 
-    Menu {
+    // "Add to group" dynamic menu
+    Popup {
         id: assignMenu
-        title: "Add to group"
-        topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
-        onAboutToShow: {
-            clearDynamic(assignMenu)
-            var names = groupOrder
-            for (var i = 0; i < names.length; i++) {
-                assignMenu.addItem(assignItem.createObject(null, {
-                    cameraId: cameraMenu.cameraId,
-                    groupName: names[i]
-                }))
+        property string cameraId: ""
+        width: 260
+        height: assignCol.height + 20
+        padding: 10
+        background: Rectangle {
+            color: "#2A2A2A"
+            border.color: "#444444"
+            border.width: 1
+            radius: 6
+        }
+
+        Column {
+            id: assignCol
+            spacing: 4
+
+            Repeater {
+                model: groupOrder
+                MenuRow {
+                    text: modelData
+                    onClicked: { assignMenu.close(); assignToGroup(assignMenu.cameraId, modelData) }
+                }
             }
-            assignMenu.addItem(newGroupItem.createObject(null, {
-                cameraId: cameraMenu.cameraId
-            }))
+            MenuRow {
+                text: "New group..."
+                onClicked: {
+                    assignMenu.close()
+                    groupPopup.targetGroup = ""
+                    groupPopup.pendingCameraId = assignMenu.cameraId
+                    groupPopup.open()
+                }
+            }
         }
     }
 
-    Menu {
+    // "Remove from group" dynamic menu
+    Popup {
         id: unassignMenu
-        title: "Remove from group"
-        topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
-        onAboutToShow: {
-            clearDynamic(unassignMenu)
-            var names = groupsForCamera(cameraMenu.cameraId)
-            for (var i = 0; i < names.length; i++) {
-                unassignMenu.addItem(unassignItem.createObject(null, {
-                    cameraId: cameraMenu.cameraId,
-                    groupName: names[i]
-                }))
+        property string cameraId: ""
+        width: 260
+        height: unassignCol.height + 20
+        padding: 10
+        background: Rectangle {
+            color: "#2A2A2A"
+            border.color: "#444444"
+            border.width: 1
+            radius: 6
+        }
+
+        Column {
+            id: unassignCol
+            spacing: 4
+
+            Repeater {
+                model: groupsForCamera(unassignMenu.cameraId)
+                MenuRow {
+                    text: modelData
+                    onClicked: { unassignMenu.close(); removeFromGroup(unassignMenu.cameraId, modelData) }
+                }
             }
         }
     }
 
-    function clearDynamic(menu) {
-        while (menu.count > 0) {
-            var item = menu.takeItem(0)
-            if (item)
-                item.destroy()
-        }
-    }
-
-    Component {
-        id: assignItem
-        MenuItem {
-            implicitWidth: 240
-            implicitHeight: 50
-            contentItem: Text {
-                text: parent.text
-                color: parent.hovered ? "#FFFFFF" : nx.text
-                font.pixelSize: 17
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: parent.hovered ? nx.accent : "transparent"
-            }
-            property string cameraId: ""
-            property string groupName: ""
-            text: groupName
-            onTriggered: assignToGroup(cameraId, groupName)
-        }
-    }
-
-    Component {
-        id: unassignItem
-        MenuItem {
-            implicitWidth: 240
-            implicitHeight: 50
-            contentItem: Text {
-                text: parent.text
-                color: parent.hovered ? "#FFFFFF" : nx.text
-                font.pixelSize: 17
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: parent.hovered ? nx.accent : "transparent"
-            }
-            property string cameraId: ""
-            property string groupName: ""
-            text: groupName
-            onTriggered: removeFromGroup(cameraId, groupName)
-        }
-    }
-
-    Component {
-        id: newGroupItem
-        MenuItem {
-            implicitWidth: 240
-            implicitHeight: 50
-            contentItem: Text {
-                text: parent.text
-                color: parent.hovered ? "#FFFFFF" : nx.text
-                font.pixelSize: 17
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: parent.hovered ? nx.accent : "transparent"
-            }
-            property string cameraId: ""
-            text: "New group..."
-            onTriggered: {
-                groupPopup.targetGroup = ""
-                groupPopup.pendingCameraId = cameraId
-                groupPopup.open()
-            }
-        }
-    }
-
-    Menu {
+    // Group header right-click menu
+    Popup {
         id: groupHeaderMenu
         property string groupName: ""
-        topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
-        LargeMenuItem {
-            text: "Rename group"
-            onTriggered: {
-                groupPopup.targetGroup = groupHeaderMenu.groupName
-                groupPopup.pendingCameraId = ""
-                groupPopup.open()
-            }
+        width: 260
+        height: groupHeaderCol.height + 20
+        padding: 10
+        background: Rectangle {
+            color: "#2A2A2A"
+            border.color: "#444444"
+            border.width: 1
+            radius: 6
         }
-        LargeMenuItem {
-            text: "Delete group"
-            onTriggered: deleteGroup(groupHeaderMenu.groupName)
+
+        Column {
+            id: groupHeaderCol
+            spacing: 4
+
+            MenuRow {
+                text: "Rename group"
+                onClicked: {
+                    groupHeaderMenu.close()
+                    groupPopup.targetGroup = groupHeaderMenu.groupName
+                    groupPopup.pendingCameraId = ""
+                    groupPopup.open()
+                }
+            }
+            MenuRow {
+                text: "Delete group"
+                onClicked: {
+                    groupHeaderMenu.close()
+                    deleteGroup(groupHeaderMenu.groupName)
+                }
+            }
         }
     }
 
+    // Group name dialog
     Popup {
         id: groupPopup
         modal: true
@@ -1115,4 +1129,4 @@ Item {
             }
         }
     }
-}
+}   
