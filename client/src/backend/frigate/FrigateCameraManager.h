@@ -25,7 +25,9 @@ public:
                    const QString& mainUrl,
                    const QString& subUrl,
                    bool record);
-    void editCamera(const QString& id, const QString& url);
+    void editCamera(const QString& id,
+                    const QString& url,
+                    const QString& subUrl = QString());
     void removeCamera(const QString& id);
 
     bool isCameraOnline(const QString& id) const;

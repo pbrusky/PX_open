@@ -38,7 +38,9 @@ public:
 
     Q_INVOKABLE void loadCameras();
     Q_INVOKABLE void addCamera(const QString& id, const QString& mainUrl, const QString& subUrl, bool record);
-    Q_INVOKABLE void editCamera(const QString& id, const QString& url);
+    Q_INVOKABLE void editCamera(const QString& id,
+                                const QString& url,
+                                const QString& subUrl = QString());
     Q_INVOKABLE void removeCamera(const QString& id);
     Q_INVOKABLE bool isCameraOnline(const QString& id) const;
     Q_INVOKABLE QVariantList getCameraList() const;

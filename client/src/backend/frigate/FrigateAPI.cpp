@@ -183,9 +183,11 @@ void FrigateAPI::addCamera(const QString& id, const QString& mainUrl, const QStr
     m_cameraManager->addCamera(id, mainUrl, subUrl, record);
 }
 
-void FrigateAPI::editCamera(const QString& id, const QString& url)
+void FrigateAPI::editCamera(const QString& id,
+                            const QString& url,
+                            const QString& subUrl)
 {
-    m_cameraManager->editCamera(id, url);
+    m_cameraManager->editCamera(id, url, subUrl);
 }
 
 void FrigateAPI::removeCamera(const QString& id)

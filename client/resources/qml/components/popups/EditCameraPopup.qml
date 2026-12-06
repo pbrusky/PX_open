@@ -17,25 +17,45 @@ Item {
     property string cameraId: ""
     property string cameraName: ""
     property string rtspUrl: ""
+    property string mainUrl: ""
+    property string subUrl: ""
     property string username: ""
     property string password: ""
+    property bool configApplied: false
 
     Component.onCompleted: {
         nameField.text = cameraName
-        rtspField.text = rtspUrl
-        userField.text = username
-        passField.text = password
 
-        // Auto-fill IP field if RTSP contains host
-        if (rtspUrl.startsWith("rtsp://")) {
-            let withoutPrefix = rtspUrl.split("rtsp://")[1]
-            let hostPart = withoutPrefix.includes("@")
+        // Keep the user:pass@ prefix in the URL, as ONVIF provides it.
+        var main = mainUrl || rtspUrl || ""
+        var sub = subUrl || rtspUrl || ""
+        mainRtspField.text = main
+        subRtspField.text = sub
+
+        // Prefer the credentials embedded in the config URL — the camera list
+        // can carry stale/placeholder values. Treat literal "*" as missing.
+        var creds = parseRtspCredentials(main || sub || "")
+        var initialUser = creds.user && creds.user !== "*" ? creds.user : username
+        var initialPass = creds.pass && creds.pass !== "*" ? creds.pass : password
+        if (initialUser === "*") initialUser = ""
+        if (initialPass === "*") initialPass = ""
+        userField.text = initialUser
+        passField.text = initialPass
+
+        // Auto-fill IP field if a URL contains a host
+        var source = main || sub || rtspUrl || ""
+        if (source.indexOf("rtsp://") === 0) {
+            var withoutPrefix = source.split("rtsp://")[1]
+            var hostPart = withoutPrefix.indexOf("@") >= 0
                 ? withoutPrefix.split("@")[1]
                 : withoutPrefix
-
-            let ip = hostPart.split("/")[0]
-            ipField.text = ip
+            ipField.text = hostPart.split("/")[0]
         }
+
+        // Frigate's /api/config redacts credentials to *:*. The module
+        // server reads the real config file, so use that instead.
+        if (frigateRef && typeof frigateRef.loadFrigateConfig === "function")
+            frigateRef.loadFrigateConfig()
     }
 
     Rectangle {
@@ -46,7 +66,7 @@ Item {
     Rectangle {
         id: container
         width: 480
-        height: 520
+        height: 570
         radius: 8
         color: "#202020"
         border.color: "#404040"
@@ -58,7 +78,7 @@ Item {
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 20
-            spacing: 14
+            spacing: 12
 
             Text {
                 text: "Edit Camera"
@@ -79,15 +99,25 @@ Item {
                 Layout.fillWidth: true
                 placeholderText: "Camera IP address"
                 onTextChanged: {
-                    rtspField.text = getFinalRtspUrl()
+                    if (!mainRtspField.text.startsWith("rtsp://"))
+                        mainRtspField.text = buildMainFromIp()
+                    if (!subRtspField.text.startsWith("rtsp://"))
+                        subRtspField.text = buildSubFromIp()
                 }
             }
 
             TextField {
-                id: rtspField
+                id: mainRtspField
                 Layout.fillWidth: true
-                placeholderText: "RTSP URL"
-                onTextChanged: editPopup.rtspUrl = text
+                placeholderText: "Main RTSP (Channels/101)"
+                onTextChanged: editPopup.mainUrl = text
+            }
+
+            TextField {
+                id: subRtspField
+                Layout.fillWidth: true
+                placeholderText: "Sub RTSP (Channels/102)"
+                onTextChanged: editPopup.subUrl = text
             }
 
             TextField {
@@ -96,7 +126,12 @@ Item {
                 placeholderText: "Username"
                 onTextChanged: {
                     editPopup.username = text
-                    rtspField.text = getFinalRtspUrl()
+                    updateUrlCredentials(mainRtspField)
+                    updateUrlCredentials(subRtspField)
+                    if (!mainRtspField.text.startsWith("rtsp://"))
+                        mainRtspField.text = buildMainFromIp()
+                    if (!subRtspField.text.startsWith("rtsp://"))
+                        subRtspField.text = buildSubFromIp()
                 }
             }
 
@@ -107,7 +142,12 @@ Item {
                 echoMode: TextInput.Password
                 onTextChanged: {
                     editPopup.password = text
-                    rtspField.text = getFinalRtspUrl()
+                    updateUrlCredentials(mainRtspField)
+                    updateUrlCredentials(subRtspField)
+                    if (!mainRtspField.text.startsWith("rtsp://"))
+                        mainRtspField.text = buildMainFromIp()
+                    if (!subRtspField.text.startsWith("rtsp://"))
+                        subRtspField.text = buildSubFromIp()
                 }
             }
 
@@ -125,7 +165,7 @@ Item {
                     text: "Test RTSP"
                     Layout.fillWidth: true
                     onClicked: {
-                        let url = getFinalRtspUrl()
+                        let url = getFinalMainUrl()
                         rtspStatus.text = "Testing: " + url
                         rtspStatus.color = "yellow"
                         frigateRef.testRtsp(url)
@@ -138,7 +178,7 @@ Item {
                 Layout.fillWidth: true
                 text: ""
                 color: "white"
-                font.pixelSize: 16
+                font.pixelSize: 14
             }
 
             RowLayout {
@@ -151,7 +191,8 @@ Item {
                     onClicked: {
                         frigateRef.editCamera(
                             editPopup.cameraId,
-                            getFinalRtspUrl()
+                            getFinalMainUrl(),
+                            getFinalSubUrl()
                         )
                     }
                 }
@@ -168,18 +209,25 @@ Item {
     Loader {
         id: onvifLoader
         active: false
+        anchors.fill: parent
+        z: 1000000
         source: "qrc:/app/resources/qml/components/popups/OnvifDiscoveryPopup.qml"
 
         onLoaded: {
-            item.visible = true
             item.frigateRef = editPopup.frigateRef
-            item.addCameraPopupRef = editPopup
+            // OnvifDiscoveryPopup writes straight into the target popup's
+            // fields using the AddCameraPopup names, including main + sub.
+            item.addCameraPopupRef = {
+                ipInput: ipField,
+                userInput: userField,
+                passInput: passField,
+                mainRtspInput: mainRtspField,
+                subRtspInput: subRtspField,
+                rtspField: mainRtspField
+            }
 
-            item.cameraSelected.connect(function(address, username, password, rtsp) {
-                ipField.text = address || ""
-                userField.text = username || ""
-                passField.text = password || ""
-                rtspField.text = rtsp || ""
+            item.closeRequested.connect(function() {
+                onvifLoader.active = false
             })
         }
     }
@@ -200,21 +248,138 @@ Item {
                 rtspStatus.color = "red"
             }
         }
+
+        function onFrigateConfigLoaded(ok, content, path, message) {
+            if (ok && !configApplied) {
+                configApplied = true
+                applyConfigCamera(content)
+            }
+        }
+
     }
 
-    function getFinalRtspUrl() {
-        // If user manually typed a full RTSP, use it
-        if (rtspField.text.startsWith("rtsp://"))
-            return rtspField.text
+    function applyConfigCamera(content) {
+        if (!content || cameraId.length === 0)
+            return
 
+        var lines = ("" + content).split(/\r?\n/)
+        var paths = []
+        var inCamera = false
+
+        for (var i = 0; i < lines.length; i++) {
+            var raw = lines[i]
+            var trimmed = raw.replace(/^\s+/, "")
+            var indent = raw.length - trimmed.length
+
+            if (!inCamera) {
+                if (indent === 2 && trimmed === cameraId + ":")
+                    inCamera = true
+                continue
+            }
+            if (indent <= 2 && trimmed.length > 0)
+                break
+
+            var m = trimmed.match(/^-?\s*path:\s*(rtsp:\/\/\S+)/)
+            if (m)
+                paths.push(m[1])
+        }
+
+        if (paths.length === 0)
+            return
+
+        // add_camera writes detect/sub first, record/main second.
+        var sub = paths[0]
+        var main = paths.length > 1 ? paths[1] : paths[0]
+        mainRtspField.text = main
+        subRtspField.text = sub
+
+        var creds = parseRtspCredentials(main)
+        if (creds.user)
+            userField.text = creds.user
+        if (creds.pass)
+            passField.text = creds.pass
+
+        var host = hostFromRtsp(main)
+        if (host)
+            ipField.text = host
+    }
+
+    function hostFromRtsp(url) {
+        if (!url || url.indexOf("rtsp://") !== 0)
+            return ""
+        var rest = url.substring(7)
+        var at = rest.indexOf("@")
+        if (at >= 0)
+            rest = rest.substring(at + 1)
+        return rest.split("/")[0]
+    }
+
+    function parseRtspCredentials(url) {
+        if (!url || url.indexOf("rtsp://") !== 0)
+            return { user: "", pass: "" }
+        var after = url.substring(7)
+        var at = after.indexOf("@")
+        if (at < 0)
+            return { user: "", pass: "" }
+        var auth = after.substring(0, at)
+        var colon = auth.indexOf(":")
+        if (colon < 0)
+            return { user: "", pass: "" }
+        return {
+            user: auth.substring(0, colon),
+            pass: auth.substring(colon + 1)
+        }
+    }
+
+    function authPrefix() {
+        if (userField.text.length > 0 && passField.text.length > 0)
+            return userField.text + ":" + passField.text + "@"
+        return ""
+    }
+
+    function updateUrlCredentials(field) {
+        // Keep the credentials shown in the URL in sync with the fields.
+        if (userField.text.length === 0 || passField.text.length === 0)
+            return
+        var text = field.text
+        if (text.indexOf("rtsp://") !== 0)
+            return
+        var rest = text.substring(7)
+        var at = rest.indexOf("@")
+        if (at >= 0)
+            rest = rest.substring(at + 1)
+        var updated = "rtsp://" + authPrefix() + rest
+        if (updated !== text)
+            field.text = updated
+    }
+
+    function buildMainFromIp() {
         if (ipField.text.length === 0)
             return ""
-
-        let auth = ""
-        if (userField.text.length > 0 && passField.text.length > 0)
-            auth = userField.text + ":" + passField.text + "@"
-
-        return "rtsp://" + auth + ipField.text +
+        return "rtsp://" + authPrefix() + ipField.text +
                ":554/Streaming/Channels/101?transportmode=unicast&profile=Profile_1"
+    }
+
+    function buildSubFromIp() {
+        if (ipField.text.length === 0)
+            return ""
+        return "rtsp://" + authPrefix() + ipField.text +
+               ":554/Streaming/Channels/102?transportmode=unicast&profile=Profile_1"
+    }
+
+    function getFinalMainUrl() {
+        if (editPopup.mainUrl.startsWith("rtsp://"))
+            return editPopup.mainUrl
+        if (mainRtspField.text.startsWith("rtsp://"))
+            return mainRtspField.text
+        return buildMainFromIp()
+    }
+
+    function getFinalSubUrl() {
+        if (editPopup.subUrl.startsWith("rtsp://"))
+            return editPopup.subUrl
+        if (subRtspField.text.startsWith("rtsp://"))
+            return subRtspField.text
+        return buildSubFromIp()
     }
 }

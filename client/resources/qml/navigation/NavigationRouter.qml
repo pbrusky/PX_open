@@ -173,7 +173,9 @@ Item {
                         frigateRef: frigateRef,
                         cameraId: cam.id,
                         cameraName: cam.name || "",
-                        rtspUrl: rtsp,
+                        rtspUrl: cam.subUrl || rtsp,
+                        mainUrl: cam.mainUrl || rtsp,
+                        subUrl: cam.subUrl || rtsp,
                         username: user,
                         password: pass,
                         popupManager: popupManager

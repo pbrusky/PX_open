@@ -222,6 +222,14 @@ void FrigateCameraManager::loadCameras()
         if (root.contains("cameras")) {
             QJsonObject cams = root["cameras"].toObject();
 
+            // Frigate config can carry the real camera URLs under go2rtc
+            // streams while the ffmpeg inputs point at the local restream.
+            QHash<QString, QString> go2rtcStreams;
+            QJsonObject go2 = root.value(QStringLiteral("go2rtc")).toObject();
+            QJsonObject streams = go2.value(QStringLiteral("streams")).toObject();
+            for (auto s = streams.begin(); s != streams.end(); ++s)
+                go2rtcStreams.insert(s.key(), s.value().toString());
+
             for (auto it = cams.begin(); it != cams.end(); ++it) {
                 QString id = it.key();
                 QJsonObject camObj = it.value().toObject();
@@ -276,6 +284,20 @@ void FrigateCameraManager::loadCameras()
                 QString password;
                 QString ip;
                 parseRtspUrl(mainPath.isEmpty() ? subPath : mainPath, username, password, ip);
+
+                if (username.isEmpty() || password.isEmpty()) {
+                    QString realUrl = go2rtcStreams.value(id);
+                    if (realUrl.isEmpty())
+                        realUrl = go2rtcStreams.value(id + QStringLiteral("_main"));
+                    QString gu, gp, gi;
+                    parseRtspUrl(realUrl, gu, gp, gi);
+                    if (username.isEmpty())
+                        username = gu;
+                    if (password.isEmpty())
+                        password = gp;
+                    if (ip.isEmpty() || ip == QStringLiteral("127.0.0.1"))
+                        ip = gi;
+                }
 
                 entry["username"]    = username;
                 entry["password"]    = password;
@@ -366,7 +388,9 @@ void FrigateCameraManager::addCamera(const QString& id,
     });
 }
 
-void FrigateCameraManager::editCamera(const QString& id, const QString& url)
+void FrigateCameraManager::editCamera(const QString& id,
+                                      const QString& url,
+                                      const QString& subUrl)
 {
     if (m_moduleServer.isEmpty()) {
         emit cameraEditResult(false, "Module server not set");
@@ -385,6 +409,7 @@ void FrigateCameraManager::editCamera(const QString& id, const QString& url)
     QJsonObject obj;
     obj["id"]       = id;
     obj["rtsp"]     = url;
+    obj["rtsp_sub"] = subUrl;
     obj["username"] = username;
     obj["password"] = password;
 
