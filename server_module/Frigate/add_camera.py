@@ -27,13 +27,56 @@ except Exception:
     FRIGATE_API_BASE = os.environ.get("FRIGATE_API_BASE", "http://127.0.0.1:5000")
 
 
-def backup_file(path):
+def backup_file(path, stamp=None):
     if not path or not os.path.exists(str(path)):
-        return
+        return True  # nothing to back up
     try:
-        shutil.copy2(str(path), f"{path}.bak_{int(time.time())}")
+        backup_path = f"{path}.bak_{stamp or int(time.time() * 1000)}"
+        shutil.copy2(str(path), backup_path)
+        print(f"[backup] Created {backup_path}")
+        return True
     except Exception as e:
         print("[backup] ERROR:", e)
+        return False
+
+
+def mirror_frigate_config():
+    r"""Keep C:\frigate\config\config.yml in sync with the live Frigate config."""
+    try:
+        src = Path(FRIGATE_CONFIG_PATH)
+        if not src.exists():
+            return
+        dest_dir = Path(GO2RTC_CONFIG_PATH).parent / "config"
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = dest_dir / "config.yml"
+        shutil.copy2(src, dest)
+        print(f"[config] Copied {src} → {dest}")
+    except Exception as e:
+        print("[config] Could not mirror config.yml:", e)
+
+
+def backup_configs():
+    """Back up both configs with one shared stamp before changing either."""
+    stamp = int(time.time() * 1000)
+    print(f"[backup] Backing up configs before changes (stamp={stamp})")
+    for path in (GO2RTC_CONFIG_PATH, FRIGATE_CONFIG_PATH):
+        if not backup_file(path, stamp):
+            return False
+
+    # Also keep a copy of the Frigate config in the Frigate config folder
+    # (C:\frigate\config), alongside the config.yml path from config.json.
+    try:
+        src = Path(FRIGATE_CONFIG_PATH)
+        if src.exists():
+            dest_dir = Path(GO2RTC_CONFIG_PATH).parent / "config"
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            dest = dest_dir / f"config.yml.bak_{stamp}"
+            shutil.copy2(src, dest)
+            print(f"[backup] Created {dest}")
+    except Exception as e:
+        print("[backup] ERROR copying config.yml into config folder:", e)
+        return False
+    return True
 
 
 def load_yaml(path):
@@ -221,7 +264,6 @@ def upsert_go2rtc_streams(cam_id, main_url, sub_url):
         print(f"[go2rtc] set streams['{cam_id}_main']")
 
     cfg["streams"] = streams
-    backup_file(GO2RTC_CONFIG_PATH)
     return save_yaml(GO2RTC_CONFIG_PATH, cfg)
 
 
@@ -286,9 +328,10 @@ def upsert_frigate_camera(cam_id, main_url, sub_url, record=True):
     else:
         cfg["record"]["enabled"] = True
 
-    backup_file(FRIGATE_CONFIG_PATH)
     if not save_yaml(FRIGATE_CONFIG_PATH, cfg):
         return False
+
+    mirror_frigate_config()
 
     print(f"[frigate] upserted camera {cam_id} (dual={dual})")
     return True
@@ -324,6 +367,16 @@ def add_camera(cam_id, main_url="", record=True, sub_url=""):
             "status": "error",
             "ok": False,
             "message": "Main or sub RTSP URL required",
+        }
+
+    # Back up both configs before touching either one. If this fails, do not
+    # change anything — frigate_server.py only reboots on a successful add.
+    if not backup_configs():
+        return {
+            "event": "cameraAddResult",
+            "status": "error",
+            "ok": False,
+            "message": "Could not back up configs; camera not added",
         }
 
     go2_ok = upsert_go2rtc_streams(cam_id, main_url, sub_url)

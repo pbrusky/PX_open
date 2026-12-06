@@ -36,13 +36,52 @@ def _read_text(path: Path) -> tuple[bool, str, str]:
         return False, "", str(e)
 
 
-def _backup(path: Path) -> str | None:
+def _backup(path: Path, stamp: str | None = None) -> str | None:
     if not path.exists():
         return None
-    backup = path.with_name(f"{path.name}.bak_{int(time.time())}")
+    backup = path.with_name(f"{path.name}.bak_{stamp or int(time.time() * 1000)}")
     shutil.copy2(path, backup)
     print(f"[config_file] backup → {backup}")
     return str(backup)
+
+
+def _backup_configs() -> tuple[str | None, str | None]:
+    """Back up both configs with one shared stamp before changing either."""
+    stamp = str(int(time.time() * 1000))
+    print(f"[config_file] Backing up configs before changes (stamp={stamp})")
+    backups = (
+        _backup(Path(FRIGATE_CONFIG_PATH), stamp),
+        _backup(Path(GO2RTC_CONFIG_PATH), stamp),
+    )
+
+    # Also keep a copy of the Frigate config in the Frigate config folder
+    # (C:\frigate\config), alongside the config.yml path from config.json.
+    try:
+        src = Path(FRIGATE_CONFIG_PATH)
+        if src.exists():
+            dest_dir = Path(GO2RTC_CONFIG_PATH).parent / "config"
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            dest = dest_dir / f"config.yml.bak_{stamp}"
+            shutil.copy2(src, dest)
+            print(f"[config_file] backup → {dest}")
+    except Exception as e:
+        print(f"[config_file] ERROR copying config.yml into config folder: {e}")
+
+    return backups
+
+
+def _mirror_config_file(src: Path) -> None:
+    r"""Keep C:\frigate\config\config.yml in sync with the live config."""
+    try:
+        if not src.exists():
+            return
+        dest_dir = Path(GO2RTC_CONFIG_PATH).parent / "config"
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = dest_dir / "config.yml"
+        shutil.copy2(src, dest)
+        print(f"[config_file] copied {src} → {dest}")
+    except Exception as e:
+        print(f"[config_file] could not mirror config.yml: {e}")
 
 
 def _validate_yaml(content: str) -> tuple[bool, str]:
@@ -162,7 +201,8 @@ def save_frigate_config(content, restart: bool = True) -> dict:
         }
 
     try:
-        backup = _backup(path)
+        backups = _backup_configs()
+        backup = backups[0]
     except Exception as e:
         return {
             "ok": False,
@@ -188,6 +228,8 @@ def save_frigate_config(content, restart: bool = True) -> dict:
             "path": str(path),
             "message": f"Saved locally but could not sync to container: {serr}",
         }
+
+    _mirror_config_file(path)
 
     if restart:
         names = []
@@ -235,7 +277,8 @@ def save_go2rtc_config(content, restart: bool = True) -> dict:
         }
 
     try:
-        backup = _backup(path)
+        backups = _backup_configs()
+        backup = backups[1]
     except Exception as e:
         return {
             "ok": False,
