@@ -122,6 +122,10 @@ private:
     QHash<QString, qint64> m_lastSeekMs;
     QHash<QString, qint64> m_pendingTargetSec;
     QHash<QString, int> m_seekGen;
+    // Pause/speed belong to the playback session, not to one worker. Clip
+    // rollovers create fresh workers, so keep the state here and reapply it.
+    QHash<QString, bool> m_playbackPausedByCamera;
+    QHash<QString, double> m_playbackSpeedByCamera;
 
     QHash<QString, FrameQueue*> m_playbackQueues;
     QHash<QString, FFmpegWorker*> m_playbackWorkers;

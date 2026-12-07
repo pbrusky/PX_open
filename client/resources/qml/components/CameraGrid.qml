@@ -492,10 +492,9 @@ Item {
         var item = fullscreenLoader.item
         if (!item || !item.isPlayback)
             return false
-        var id = (item.cameraId && item.cameraId.length) ? item.cameraId : item.cameraName
         var base = 0
-        if (frigateRef && typeof frigateRef.currentPosition === "function")
-            base = Number(frigateRef.currentPosition(id)) || 0
+        if (typeof item.currentPlaybackPosition === "function")
+            base = Number(item.currentPlaybackPosition()) || 0
         if (base <= 0)
             base = Date.now()
         var target = base + Number(deltaMs)

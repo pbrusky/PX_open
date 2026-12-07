@@ -208,14 +208,7 @@ Rectangle {
         visible: root.isPlayback && !root.exportBusy
 
         TransportButton { labelText: "−10s"; onClicked: root.skipRequested(-10000) }
-        TransportButton { labelText: "+10s"; onClicked: root.skipRequested(10000) }
-        TransportButton { labelText: "−1m";  onClicked: root.skipRequested(-60000) }
-        TransportButton { labelText: "+1m";  onClicked: root.skipRequested(60000) }
-        TransportButton {
-            labelText: "◀◀"
-            active: root.playbackReversed
-            onClicked: root.toggleReverseRequested()
-        }
+        TransportButton { labelText: "−1s";  onClicked: root.skipRequested(-1000) }
         TransportButton {
             labelText: root.playbackPaused ? "▶" : "❚❚"
             active: root.playbackPaused
@@ -238,6 +231,18 @@ Rectangle {
             width: 30
             active: root.playbackSpeed === 4
             onClicked: root.speedSelected(4)
+        }
+        TransportButton {
+            labelText: "8×"
+            width: 30
+            active: root.playbackSpeed === 8
+            onClicked: root.speedSelected(8)
+        }
+        TransportButton {
+            labelText: "16×"
+            width: 32
+            active: root.playbackSpeed === 16
+            onClicked: root.speedSelected(16)
         }
     }
 

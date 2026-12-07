@@ -30,7 +30,6 @@ Rectangle {
     property bool _hoverEmitPending: false
     property bool _pendingHoverValue: false
     property bool _activated: false
-    property bool _backendDrivesPlayhead: false
     property bool followLive: true
     readonly property int maxMotionPoints: 800
 
@@ -128,9 +127,14 @@ Rectangle {
     property real startTs: 0
     property real endTs: 0
     property bool isPlayback: false
+    // The playhead clock must not advance until real frames are on screen.
+    property bool playbackReady: false
     property bool playbackPaused: false
     property bool playbackReversed: false
     property real reversePositionMs: 0
+    // Set around reverse timer seeks so onTimelineSeek() does not cancel the
+    // very reverse pass that produced them.
+    property bool reverseSeekInFlight: false
     property real playbackSpeed: 1
     property real hoverTsMs: -1
     property real currentTimeMs: Date.now()
@@ -160,17 +164,19 @@ Rectangle {
 
     function skipPlayback(deltaMs) {
         var id = timeline.playbackCameraId()
-        if (!frigateRef || id === "" || typeof frigateRef.currentPosition !== "function")
+        if (!frigateRef || id === "")
             return
-        var pos = Number(frigateRef.currentPosition(id)) || 0
+        // currentPosition() only holds the last seek in the backend. Use the
+        // locally advanced playhead for the actual current position.
+        var pos = playbackPositionMs
+        if (pos <= 0)
+            return
         timeline.seekRequested(pos + deltaMs)
     }
 
     function togglePlaybackPause() {
-        if (playbackReversed) {
-            playbackReversed = false
-            reverseTimer.stop()
-        }
+        if (playbackReversed)
+            stopReverse()
         var id = timeline.playbackCameraId()
         timeline.playbackPaused = !timeline.playbackPaused
         if (frigateRef && typeof frigateRef.setPlaybackPaused === "function" && id !== "")
@@ -184,16 +190,21 @@ Rectangle {
             frigateRef.setPlaybackSpeed(id, speed)
     }
 
+    function stopReverse() {
+        playbackReversed = false
+        reverseTimer.stop()
+    }
+
     function toggleReversePlayback() {
         if (playbackReversed) {
-            playbackReversed = false
-            reverseTimer.stop()
+            stopReverse()
             return
         }
         var id = timeline.playbackCameraId()
-        if (!frigateRef || id === "" || typeof frigateRef.currentPosition !== "function")
+        if (!frigateRef || id === "")
             return
-        reversePositionMs = Number(frigateRef.currentPosition(id)) || 0
+        // Start from the moving playhead, not the backend's last-seek value.
+        reversePositionMs = playbackPositionMs
         if (reversePositionMs <= 0)
             return
         playbackReversed = true
@@ -213,7 +224,9 @@ Rectangle {
             }
             var stepMs = 500 * Math.max(1, timeline.playbackSpeed)
             timeline.reversePositionMs = Math.max(0, timeline.reversePositionMs - stepMs)
+            timeline.reverseSeekInFlight = true
             timeline.seekRequested(timeline.reversePositionMs)
+            timeline.reverseSeekInFlight = false
             if (timeline.reversePositionMs <= 0) {
                 timeline.playbackReversed = false
                 stop()
@@ -356,7 +369,7 @@ Rectangle {
     }
 
     Timer {
-        interval: 1000
+        interval: 200
         running: _activated
         repeat: true
         onTriggered: {
@@ -368,19 +381,19 @@ Rectangle {
         }
     }
 
-    Timer {
-        interval: 250
-        running: _activated && !collapsed && isPlayback && playbackPositionMs > 0 && !_backendDrivesPlayhead
-        repeat: true
-        onTriggered: {
-            var next = playbackPositionMs + interval
-            var endMs = dataEndBound() * 1000
-            if (endMs > 0 && next > endMs)
-                next = endMs
-            if (Math.abs(next - playbackPositionMs) > 1) {
-                playbackPositionMs = next
-                updatePlayhead()
-            }
+    // Driven by real frame presentation, not a free-running timer. During a
+    // clip rollover or buffering gap no frames arrive, so the playhead stays
+    // put with the video instead of running ahead of it.
+    function advancePlayback(deltaMs) {
+        if (!(deltaMs > 0) || playbackPaused)
+            return
+        var next = playbackPositionMs + deltaMs
+        var endMs = dataEndBound() * 1000
+        if (endMs > 0 && next > endMs)
+            next = endMs
+        if (Math.abs(next - playbackPositionMs) > 1) {
+            playbackPositionMs = next
+            updatePlayhead()
         }
     }
 
@@ -527,7 +540,6 @@ Rectangle {
         function onPlaybackPositionChanged(id, posMs) {
             if (id !== cameraId && id !== cameraName)
                 return
-            _backendDrivesPlayhead = false
             if (Math.abs(posMs - playbackPositionMs) > 1) {
                 playbackPositionMs = posMs
                 updatePlayhead()
@@ -614,11 +626,9 @@ Rectangle {
 
     onIsPlaybackChanged: {
         if (!isPlayback) {
-            _backendDrivesPlayhead = false
+            stopReverse()
             followLive = true
             playbackPaused = false
-            playbackReversed = false
-            reverseTimer.stop()
             playbackSpeed = 1
             updatePlayhead()
         } else {
@@ -1049,6 +1059,13 @@ Rectangle {
         x: track.x + timestampToX(playheadTsMs) - width / 2
         visible: !collapsed && playheadTsMs > 0
         z: 80
+
+        // Glide the live playhead between clock ticks. Disabled during
+        // playback so seeks and reverse playback stay instantaneous.
+        Behavior on x {
+            enabled: !timeline.isPlayback
+            NumberAnimation { duration: 200; easing.type: Easing.Linear }
+        }
         Rectangle {
             width: 3
             anchors.horizontalCenter: parent.horizontalCenter

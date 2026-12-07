@@ -31,6 +31,7 @@ Item {
     property int _activeSeekGen: -1
     property bool seekArmed: false
     property real pendingSeekMs: -1
+    property real lastPlaybackFrameWallMs: 0
 
     signal requestClose()
 
@@ -108,11 +109,26 @@ Item {
         }
 
         onFramePresented: {
-            if (root.isPlayback && !root.playbackReady)
+            // Re-seeks keep root.playbackReady true, so do not gate on it —
+            // markPlaybackReady() also restarts the timeline clock.
+            if (root.isPlayback)
                 root.markPlaybackReady()
+
+            // Advance the playhead only while real frames keep arriving. A
+            // large gap means a clip rollover or buffer stall; the video will
+            // resume where it stopped, so the playhead must do the same.
+            if (root.isPlayback && timelineLoader.item
+                    && timelineLoader.item.playbackReady) {
+                var nowMs = Date.now()
+                var gap = root.lastPlaybackFrameWallMs > 0
+                          ? nowMs - root.lastPlaybackFrameWallMs : 0
+                root.lastPlaybackFrameWallMs = nowMs
+                if (gap > 0 && gap < 400 && typeof timelineLoader.item.advancePlayback === "function")
+                    timelineLoader.item.advancePlayback(gap * timelineLoader.item.playbackSpeed)
+            }
         }
         onHasFrameChanged: {
-            if (hasFrame && root.isPlayback && !root.playbackReady)
+            if (hasFrame && root.isPlayback)
                 root.markPlaybackReady()
         }
     }
@@ -132,7 +148,7 @@ Item {
         target: root.playbackQueue
         ignoreUnknownSignals: true
         function onFrameReady() {
-            if (root.isPlayback && !root.playbackReady)
+            if (root.isPlayback)
                 root.markPlaybackReady()
         }
     }
@@ -187,6 +203,8 @@ Item {
             if (root.isPlayback && !root.playbackReady) {
                 root.isPlayback = false
                 root.playbackReady = false
+                if (timelineLoader.item)
+                    timelineLoader.item.playbackReady = false
                 root.loadSecs = 0
                 root._activeSeekGen = -1
                 forcePlaybackTimer.stop()
@@ -210,7 +228,7 @@ Item {
         property int ticks: 0
         onTriggered: {
             ticks++
-            if (!root.isPlayback || root.playbackReady) {
+            if (!root.isPlayback) {
                 stop()
                 return
             }
@@ -242,6 +260,8 @@ Item {
                 stop()
                 root.isPlayback = false
                 root.playbackReady = false
+                if (timelineLoader.item)
+                    timelineLoader.item.playbackReady = false
                 root.loadSecs = 0
                 root._activeSeekGen = -1
                 playbackVideo.queue = null
@@ -326,10 +346,9 @@ Item {
             if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
                 if (!frigateRef)
                     return
-                var id = root.cameraId !== "" ? root.cameraId : root.cameraName
-                var pos = 0
-                if (typeof frigateRef.currentPosition === "function")
-                    pos = Number(frigateRef.currentPosition(id)) || 0
+                // The backend's currentPosition() only tracks the last seek.
+                // Use the moving playhead when in playback, else live time.
+                var pos = timelineLoader.item ? timelineLoader.item.playbackPositionMs : 0
                 if (pos <= 0)
                     pos = Date.now()
                 var target = pos + (event.key === Qt.Key_Left ? -10 : 10) * 1000
@@ -441,12 +460,21 @@ Item {
         }
     }
 
+    // The backend's currentPosition() only tracks the last seek. QML advances
+    // playbackPositionMs locally, so expose that as the real current position.
+    function currentPlaybackPosition() {
+        return timelineLoader.item ? timelineLoader.item.playbackPositionMs : 0
+    }
+
     function markPlaybackReady() {
+        if (root._activeSeekGen < 0 || root._seekGen !== root._activeSeekGen)
+            return
+        // Restart the timeline clock as soon as real frames exist, including
+        // when re-seeking while playback was already active.
+        if (timelineLoader.item)
+            timelineLoader.item.playbackReady = true
         if (root.playbackReady)
             return
-        if (root._activeSeekGen < 0 || root._seekGen !== root._activeSeekGen) {
-            return
-        }
 
         root.playbackReady = true
         root.loadSecs = 0
@@ -591,6 +619,23 @@ Item {
             playbackQueueConn.target = null
             root.playbackQueue = null
         }
+        // A seek starts a fresh worker at 1x and unpaused. Keep the transport
+        // UI in sync, and cancel any reverse scrubbing still in flight — but
+        // not when this seek came from the reverse timer itself.
+        if (timelineLoader.item && !timelineLoader.item.reverseSeekInFlight) {
+            timelineLoader.item.playbackPaused = false
+            timelineLoader.item.playbackSpeed = 1
+            if (typeof timelineLoader.item.stopReverse === "function")
+                timelineLoader.item.stopReverse()
+        }
+        // Push the same reset to the backend so a worker reused by the seek
+        // cannot stay paused at the old speed while the UI shows playing.
+        if (frigateRef && id !== "") {
+            if (typeof frigateRef.setPlaybackPaused === "function")
+                frigateRef.setPlaybackPaused(id, false)
+            if (typeof frigateRef.setPlaybackSpeed === "function")
+                frigateRef.setPlaybackSpeed(id, 1)
+        }
         root.loadSecs = 0
         root._returningLive = false
         forcePlaybackTimer.ticks = 0
@@ -609,9 +654,11 @@ Item {
             playbackQueueConn.target = root.playbackQueue
         }
 
+        root.lastPlaybackFrameWallMs = 0
         if (timelineLoader.item) {
             timelineLoader.item.isPlayback = true
             timelineLoader.item.playbackPositionMs = tsMs
+            timelineLoader.item.playbackReady = false
             timelineLoader.item.followLive = false
         }
     }
@@ -637,9 +684,11 @@ Item {
         root.playbackQueue = null
         playbackQueueConn.target = null
 
+        root.lastPlaybackFrameWallMs = 0
         if (timelineLoader.item) {
             timelineLoader.item.isPlayback = false
             timelineLoader.item.playbackPositionMs = 0
+            timelineLoader.item.playbackReady = false
             timelineLoader.item.followLive = true
             if (typeof timelineLoader.item.applyDefaultView === "function")
                 timelineLoader.item.applyDefaultView()
@@ -729,6 +778,7 @@ Item {
         closeEnabled = false
         isPlayback = false
         playbackReady = false
+        lastPlaybackFrameWallMs = 0
         loadSecs = 0
         playbackSnapshot.source = ""
         timelinePointerInside = false
@@ -844,6 +894,7 @@ Item {
 
         isPlayback = false
         playbackReady = false
+        lastPlaybackFrameWallMs = 0
         loadSecs = 0
         playbackSnapshot.source = ""
         timelinePointerInside = false
@@ -862,6 +913,7 @@ Item {
             timelineLoader.item.allowAutoReveal = false
             timelineLoader.item.collapsed = true
             timelineLoader.item.isPlayback = false
+            timelineLoader.item.playbackReady = false
             if (typeof timelineLoader.item.clearExportRange === "function")
                 timelineLoader.item.clearExportRange()
             if (timelineLoader.item.exportConfirm && timelineLoader.item.exportConfirm.visible)
