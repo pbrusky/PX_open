@@ -1,15 +1,23 @@
-# What's new in PX Open 1.1.0
+# What's new in PX Open 1.1.1
 
 ## Playback transport
 
-The fullscreen timeline status bar now has transport controls during playback:
+The fullscreen timeline status bar has transport controls during playback:
 
-- `−10s`, `+10s`, `−1m`, `+1m` — jump by time
+- `−10s`, `−1s` — jump backward by time
 - Pause / Play (`❚❚` / `▶`)
-- Speed: `1×`, `2×`, `4×`
-- `◀◀` — stepped reverse playback: repeated backward seeks at the selected speed. The last recorded frame stays visible while each seek loads.
+- Speed: `1×`, `2×`, `4×`, `8×`, `16×`
 
-Speed and pause state reset when returning to live.
+There are no forward-skip or reverse buttons: recorded playback only steps
+backward, and returning to live is handled by **L** or the fullscreen top bar.
+Seeking resets the transport to unpaused at `1×`. Pause and speed are stored at
+the playback-session level, so they survive clip/hour rollovers instead of
+reverting when a new decode worker starts.
+
+The playhead is driven by real frame presentation rather than a free-running
+clock. It advances by elapsed frame time at the selected speed, holds still
+during buffering gaps or clip transitions, and resumes with the video — so the
+timeline position stays in sync with what is on screen.
 
 ## Export progress
 

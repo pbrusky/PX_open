@@ -80,13 +80,22 @@ different auth method. FFmpeg must be installed and on `PATH` for this feature.
 
 **Playback controls are missing.**
 
-Hover over the expanded timeline to reveal the status bar. It provides skip,
-pause/play, reverse, and speed buttons.
+Hover over the expanded timeline to reveal the status bar. It provides
+backward-skip (`−10s`, `−1s`), pause/play, and speed buttons (`1×`–`16×`).
+Returning to live is done with **L** or the fullscreen top bar.
 
-**Reverse playback stops immediately.**
+**The video briefly pauses during playback.**
 
-Reverse stepping starts from the current position; if the position is at (or
-near) the start of the recording, there is nothing to step back through.
+Long recordings are played as hourly clips. While the next clip is downloaded
+and prepared, the video holds on its last frame for a few seconds. The playhead
+also holds during that gap, so it resumes at the same position as the video
+rather than running ahead of it. Speed and pause settings carry over to the new
+clip.
+
+**The playhead does not move.**
+
+The playhead advances only while recorded frames are being presented. If the
+video is stalled, paused, or still loading, the playhead stays put by design.
 
 **Export shows `est.` and never reaches 100%.**
 
@@ -147,7 +156,7 @@ LD_LIBRARY_PATH=/opt/px-open/lib ldd /opt/px-open/bin/px_open | grep "not found"
 
 **About shows "unknown" version.**
 
-Place `version.txt` next to the executable (it should contain `1.1.0`). The
+Place `version.txt` next to the executable (it should contain `1.1.1`). The
 server module reads the same file for discovery and About reporting.
 
 **Installer output has the wrong version.**

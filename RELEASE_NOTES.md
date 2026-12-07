@@ -1,12 +1,13 @@
 # PX Open Client — Release Notes
 
-## 1.1.0 (in development)
+## 1.1.1 (in development)
 
 ### Highlights
 
 **Playback controls**
-- Added full transport controls to the timeline status bar during playback: `−10s`, `+10s`, `−1m`, `+1m`, Pause/Play, and speed `1× / 2× / 4×`.
-- Playback speed and pause are applied in the decode worker with pacing re-anchored on changes; state resets when returning to live.
+- Transport controls in the timeline status bar during playback: `−10s`, `−1s`, Pause/Play, and speed `1× / 2× / 4× / 8× / 16×`. Forward-skip and reverse buttons were dropped.
+- Playback speed and pause are applied in the decode worker with pacing re-anchored on changes. The state is kept at the playback-session level and reapplied to each new worker, so it survives clip/hour rollovers. Seeking resets it to unpaused at `1×`.
+- The playhead now advances from real frame presentation instead of a free-running timer. It freezes during buffering gaps and clip transitions and resumes with the video, keeping the timeline position in sync with the recorded frames.
 - Fixed the timeline reveal loop: collapsed height now updates on `collapsed` changes, and the bottom hover strip stays active while expanded.
 
 **Export**
@@ -21,7 +22,7 @@
 
 **Dependencies & build**
 - FFmpeg **9.1** full shared build (`C:\ffmpeg2`); About now shows the FFmpeg version and the HTTP user agent follows `version.txt` automatically.
-- Qt **6.12.1 LTS** is the 1.1.0 shipping target on Windows (`msvc2022_64`) and Linux (`gcc_64`), with FFmpeg 9.1. Source fixes: guarded `windows.h` include and renamed Sidebar `palette` property.
+- Qt **6.12.1 LTS** is the 1.1.1 shipping target on Windows (`msvc2022_64`) and Linux (`gcc_64`), with FFmpeg 9.1. Source fixes: guarded `windows.h` include and renamed Sidebar `palette` property.
 - Removed unused Qt/source directories, D3D texture path, duplicate discovery code, old playback worker, and unused renderer files.
 
 **UI**
