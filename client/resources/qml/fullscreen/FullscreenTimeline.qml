@@ -21,7 +21,8 @@ Rectangle {
     property real viewStartTs: 0
     property real viewEndTs: 0
     readonly property real minViewSpan: 30
-    readonly property real maxViewSpan: 7 * 24 * 3600
+    // Allow wheel zoom-out to reach the first recording day, not just a week.
+    readonly property real maxViewSpan: 365 * 24 * 3600
     readonly property real defaultViewSpan: 24 * 3600
 
     property bool _viewLock: false
@@ -449,6 +450,39 @@ Rectangle {
         }
     }
 
+    // Load data for whatever range the user zooms or pans into. Frigate only
+    // returns detail for requested ranges, so the visible span drives it.
+    property real rangeReqStart: 0
+    property real rangeReqEnd: 0
+
+    Timer {
+        id: rangeLoadTimer
+        interval: 500
+        repeat: false
+        onTriggered: {
+            var s = effectiveStartTs()
+            var e = effectiveEndTs()
+            if (!(e > s))
+                return
+            var pad = Math.max(60, (e - s) * 0.1)
+            var rs = Math.floor(s - pad)
+            var re = Math.ceil(e + pad)
+            if (Math.abs(rs - rangeReqStart) < 120 && Math.abs(re - rangeReqEnd) < 120)
+                return
+            rangeReqStart = rs
+            rangeReqEnd = re
+            var id = cameraId !== "" ? cameraId : cameraName
+            if (!frigateRef || id === "")
+                return
+            if (typeof frigateRef.loadRecordingsRange === "function")
+                frigateRef.loadRecordingsRange(id, rs, re)
+            if (typeof frigateRef.loadEventsRange === "function")
+                frigateRef.loadEventsRange(id, rs, re)
+            if (typeof frigateRef.loadMotionActivityRange === "function")
+                frigateRef.loadMotionActivityRange(id, rs, re)
+        }
+    }
+
     Timer {
         id: exportDoneClearTimer
         interval: 1800
@@ -503,9 +537,10 @@ Rectangle {
                 return
             var list = segments || []
 
-            // Live and day views share one backend. Ignore data belonging to
-            // the other mode so a late response cannot erase the current view.
-            if (_fixedDayMode && list.length > 0) {
+            // Ignore a late response for a range that does not overlap the
+            // current view. This applies to live, day, and zoomed ranges so
+            // older recordings are accepted when the view is over older days.
+            if (list.length > 0) {
                 var overlaps = false
                 for (var i = 0; i < list.length; i++) {
                     var s = Number(list[i].start)
@@ -516,10 +551,6 @@ Rectangle {
                     }
                 }
                 if (!overlaps)
-                    return
-            } else if (!_fixedDayMode && list.length > 0) {
-                var lastEnd = Number(list[list.length - 1].end)
-                if (lastEnd < Date.now() / 1000 - 6 * 3600)
                     return
             }
 
@@ -689,6 +720,9 @@ Rectangle {
             activate()
     }
 
+    onViewStartTsChanged: { if (_activated) rangeLoadTimer.restart() }
+    onViewEndTsChanged: { if (_activated) rangeLoadTimer.restart() }
+
     function normalizeSec(t) {
         t = Number(t || 0)
         if (t > 100000000000)
@@ -696,20 +730,57 @@ Rectangle {
         return t
     }
 
+    // Widen the available range to the days Frigate reports as having
+    // recordings, so wheel zoom-out can reach the first recording day even
+    // when only the most recent 24h of detail is cached.
+    function recordingDayBounds() {
+        var list = recordingDays || []
+        if (_fixedDayMode || list.length === 0)
+            return null
+        var first = 0
+        var last = 0
+        for (var i = 0; i < list.length; ++i) {
+            var parts = String(list[i]).split("-")
+            if (parts.length < 3)
+                continue
+            var t = new Date(Number(parts[0]), Number(parts[1]) - 1,
+                             Number(parts[2])).getTime() / 1000
+            if (!isFinite(t))
+                continue
+            if (first <= 0 || t < first)
+                first = t
+            if (t + 86400 > last)
+                last = t + 86400
+        }
+        return first > 0 ? { s: first, e: last } : null
+    }
+
     function dataStartBound() {
+        var ds = 0
         if (dataStartTs > 0)
-            return dataStartTs
-        if (endTs > startTs)
-            return startTs
-        return Date.now() / 1000 - defaultViewSpan
+            ds = dataStartTs
+        else if (endTs > startTs)
+            ds = startTs
+        else
+            ds = Date.now() / 1000 - defaultViewSpan
+        var days = recordingDayBounds()
+        if (days && days.s < ds)
+            ds = days.s
+        return ds
     }
 
     function dataEndBound() {
+        var de = 0
         if (dataEndTs > dataStartTs)
-            return dataEndTs
-        if (endTs > startTs)
-            return endTs
-        return Date.now() / 1000
+            de = dataEndTs
+        else if (endTs > startTs)
+            de = endTs
+        else
+            de = Date.now() / 1000
+        var days = recordingDayBounds()
+        if (days && days.e > de)
+            de = days.e
+        return de
     }
 
     function applyDefaultView() {
