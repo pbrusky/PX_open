@@ -145,6 +145,7 @@ signals:
     void recordingDaysLoaded(const QString& cameraId, const QStringList& days);
 
     void playbackPositionChanged(const QString& cameraId, qint64 positionMs);
+    void playbackFramePts(const QString& cameraId, qint64 ptsMs);
     void playbackStarted(const QString& cameraId);
     void playbackStopped(const QString& cameraId);
     void playbackError(const QString& cameraId, const QString& message);

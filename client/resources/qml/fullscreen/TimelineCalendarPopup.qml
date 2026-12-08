@@ -24,7 +24,8 @@ Rectangle {
 
     function calCellDay(index) {
         var first = new Date(calYear, calMonth - 1, 1)
-        var startPad = (first.getDay() + 6) % 7
+        // JS getDay(): Sunday = 0, so column 0 is Sunday.
+        var startPad = first.getDay()
         var dayNum = index - startPad + 1
         var dim = new Date(calYear, calMonth, 0).getDate()
         if (dayNum < 1 || dayNum > dim)
@@ -124,7 +125,7 @@ Rectangle {
         Row {
             width: parent.width
             Repeater {
-                model: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
+                model: ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
                 Text {
                     width: parent.width / 7
                     height: 20

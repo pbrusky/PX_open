@@ -61,6 +61,8 @@ signals:
     void streamStarted();
     void streamStopped();
     void streamError(const QString& reason);
+    // Current media time of decoded playback frames, in ms relative to clip.
+    void playbackFramePts(qint64 ptsMs);
     void finished();
     void statsChanged();
     void statsUpdated(const QString& resolution, double fps,

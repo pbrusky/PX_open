@@ -31,7 +31,6 @@ Item {
     property int _activeSeekGen: -1
     property bool seekArmed: false
     property real pendingSeekMs: -1
-    property real lastPlaybackFrameWallMs: 0
 
     signal requestClose()
 
@@ -40,6 +39,10 @@ Item {
     onFrigateRefChanged: {
         liveLayers.frigateRef = frigateRef
         apiConn.target = frigateRef
+        // The timeline uses its own copy for skip/pause/speed; keep it fresh
+        // if the backend object is replaced (e.g. after reconnecting).
+        if (timelineLoader.item)
+            timelineLoader.item.frigateRef = frigateRef
     }
     onCameraNameChanged: liveLayers.cameraName = cameraName
     onCameraIdChanged: liveLayers.cameraId = cameraId
@@ -111,21 +114,10 @@ Item {
         onFramePresented: {
             // Re-seeks keep root.playbackReady true, so do not gate on it —
             // markPlaybackReady() also restarts the timeline clock.
+            // The playhead is driven by decoder PTS signals, not by frames
+            // arriving here, so no wall-time advancement is done.
             if (root.isPlayback)
                 root.markPlaybackReady()
-
-            // Advance the playhead only while real frames keep arriving. A
-            // large gap means a clip rollover or buffer stall; the video will
-            // resume where it stopped, so the playhead must do the same.
-            if (root.isPlayback && timelineLoader.item
-                    && timelineLoader.item.playbackReady) {
-                var nowMs = Date.now()
-                var gap = root.lastPlaybackFrameWallMs > 0
-                          ? nowMs - root.lastPlaybackFrameWallMs : 0
-                root.lastPlaybackFrameWallMs = nowMs
-                if (gap > 0 && gap < 400 && typeof timelineLoader.item.advancePlayback === "function")
-                    timelineLoader.item.advancePlayback(gap * timelineLoader.item.playbackSpeed)
-            }
         }
         onHasFrameChanged: {
             if (hasFrame && root.isPlayback)
@@ -654,12 +646,13 @@ Item {
             playbackQueueConn.target = root.playbackQueue
         }
 
-        root.lastPlaybackFrameWallMs = 0
         if (timelineLoader.item) {
             timelineLoader.item.isPlayback = true
             timelineLoader.item.playbackPositionMs = tsMs
             timelineLoader.item.playbackReady = false
             timelineLoader.item.followLive = false
+            if (typeof timelineLoader.item.resetPtsAnchor === "function")
+                timelineLoader.item.resetPtsAnchor()
         }
     }
 
@@ -684,7 +677,6 @@ Item {
         root.playbackQueue = null
         playbackQueueConn.target = null
 
-        root.lastPlaybackFrameWallMs = 0
         if (timelineLoader.item) {
             timelineLoader.item.isPlayback = false
             timelineLoader.item.playbackPositionMs = 0
@@ -778,7 +770,6 @@ Item {
         closeEnabled = false
         isPlayback = false
         playbackReady = false
-        lastPlaybackFrameWallMs = 0
         loadSecs = 0
         playbackSnapshot.source = ""
         timelinePointerInside = false
@@ -894,7 +885,6 @@ Item {
 
         isPlayback = false
         playbackReady = false
-        lastPlaybackFrameWallMs = 0
         loadSecs = 0
         playbackSnapshot.source = ""
         timelinePointerInside = false

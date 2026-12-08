@@ -72,6 +72,8 @@ public:
 
 signals:
     void playbackPositionChanged(const QString& cameraId, qint64 positionMs);
+    // Media time of frames the decoder actually produced (clip-relative ms).
+    void playbackFramePts(const QString& cameraId, qint64 ptsMs);
     void playbackStarted(const QString& cameraId);
     void playbackStopped(const QString& cameraId);
     void playbackError(const QString& cameraId, const QString& message);

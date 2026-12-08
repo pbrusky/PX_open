@@ -487,6 +487,7 @@ void FFmpegWorker::decodeLoop()
     qint64 playStartWallMs = 0;
     double lastPlaybackSpeed = 1.0;
     bool wasPaused = false;
+    qint64 lastPositionEmitMs = 0;
 
     const int kMaxOutW = m_highQuality ? 3840 : 1280;
     const int kMaxOutH = m_highQuality ? 2160 : 720;
@@ -650,6 +651,10 @@ void FFmpegWorker::decodeLoop()
                 } else if (pts != AV_NOPTS_VALUE) {
                     const qint64 ptsMs = av_rescale_q(pts, videoStream->time_base, {1, 1000});
                     const qint64 nowWall = QDateTime::currentMSecsSinceEpoch();
+                    if (nowWall - lastPositionEmitMs >= 100) {
+                        lastPositionEmitMs = nowWall;
+                        emit playbackFramePts(ptsMs);
+                    }
                     if (playStartPtsMs < 0 || wasPaused || speed != lastPlaybackSpeed) {
                         // Re-anchor when starting, resuming, or changing speed.
                         playStartPtsMs = ptsMs;

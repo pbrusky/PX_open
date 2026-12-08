@@ -767,6 +767,11 @@ void FrigatePlayback::startUrlWorker(const QString& cameraId, int gen, const QSt
         emit playbackStarted(cameraId);
     }, Qt::QueuedConnection);
 
+    connect(worker, &FFmpegWorker::playbackFramePts, this,
+            [this, cameraId](qint64 ptsMs) {
+        emit playbackFramePts(cameraId, ptsMs);
+    }, Qt::QueuedConnection);
+
     connect(worker, &FFmpegWorker::openInputFailed, this,
             [this, cameraId, gen, url, fallbackUrl](const QString& reason) {
         if (m_seekGen.value(cameraId, 0) != gen)

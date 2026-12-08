@@ -381,20 +381,58 @@ Rectangle {
         }
     }
 
-    // Driven by real frame presentation, not a free-running timer. During a
-    // clip rollover or buffering gap no frames arrive, so the playhead stays
-    // put with the video instead of running ahead of it.
-    function advancePlayback(deltaMs) {
-        if (!(deltaMs > 0) || playbackPaused)
-            return
-        var next = playbackPositionMs + deltaMs
-        var endMs = dataEndBound() * 1000
-        if (endMs > 0 && next > endMs)
-            next = endMs
+    // The decoder reports the media time of frames it actually produced.
+    // Re-anchor after a seek or when a new clip resets PTS; otherwise the
+    // playhead is the anchor plus elapsed frame time, so it cannot outrun a
+    // download- or decode-bound video at high playback speeds.
+    property real ptsAnchorPosMs: 0
+    property real ptsAnchorFrameMs: -1
+    property real lastFramePtsMs: -1
+
+    function resetPtsAnchor() {
+        ptsAnchorFrameMs = -1
+        lastFramePtsMs = -1
+    }
+
+    function applyFramePts(ptsMs) {
+        ptsMs = Number(ptsMs) || 0
+        if (ptsAnchorFrameMs < 0 || ptsMs < lastFramePtsMs) {
+            ptsAnchorFrameMs = ptsMs
+            ptsAnchorPosMs = playbackPositionMs
+        }
+        lastFramePtsMs = ptsMs
+        var next = ptsAnchorPosMs + (ptsMs - ptsAnchorFrameMs)
         if (Math.abs(next - playbackPositionMs) > 1) {
             playbackPositionMs = next
             updatePlayhead()
+            ensurePlayheadVisible()
         }
+    }
+
+    // During playback nothing follows the playhead. If it walks out of the
+    // current view, pan the view so the marker stays on screen instead of
+    // being clamped to the edge by timestampToX().
+    function ensurePlayheadVisible() {
+        if (_viewLock || !isPlayback || playheadTsMs <= 0)
+            return
+        var s = effectiveStartTs()
+        var e = effectiveEndTs()
+        if (!(e > s))
+            return
+        var t = playheadTsMs / 1000
+        if (t >= s && t <= e)
+            return
+
+        var span = e - s
+        _viewLock = true
+        if (t > e) {
+            viewStartTs = t - span * 0.1
+            viewEndTs = viewStartTs + span
+        } else {
+            viewEndTs = t + span * 0.1
+            viewStartTs = viewEndTs - span
+        }
+        _viewLock = false
     }
 
     // Safety net: a superseded or failed day request can leave the loading
@@ -540,10 +578,18 @@ Rectangle {
         function onPlaybackPositionChanged(id, posMs) {
             if (id !== cameraId && id !== cameraName)
                 return
+            // A seek emits this before any frames from the new position.
+            resetPtsAnchor()
             if (Math.abs(posMs - playbackPositionMs) > 1) {
                 playbackPositionMs = posMs
                 updatePlayhead()
             }
+        }
+
+        function onPlaybackFramePts(id, ptsMs) {
+            if (id !== cameraId && id !== cameraName)
+                return
+            applyFramePts(ptsMs)
         }
 
         function onExportProgress(received, total, estimated) {

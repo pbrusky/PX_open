@@ -87,6 +87,8 @@ FrigateAPI::FrigateAPI(QObject* parent)
 
     connect(m_playback, &FrigatePlayback::playbackPositionChanged,
             this, &FrigateAPI::playbackPositionChanged);
+    connect(m_playback, &FrigatePlayback::playbackFramePts,
+            this, &FrigateAPI::playbackFramePts);
     connect(m_playback, &FrigatePlayback::playbackStarted,
             this, &FrigateAPI::playbackStarted);
     connect(m_playback, &FrigatePlayback::playbackStopped,
