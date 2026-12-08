@@ -313,7 +313,7 @@ Rectangle {
         refreshing = true
         var nowSec = Math.floor(Date.now() / 1000)
         if (typeof frigateRef.loadRecordingsRange === "function")
-            frigateRef.loadRecordingsRange(id, nowSec - 6 * 3600, nowSec)
+            frigateRef.loadRecordingsRange(id, nowSec - 24 * 3600, nowSec)
         else if (typeof frigateRef.loadRecordings === "function")
             frigateRef.loadRecordings(id)
     }
@@ -816,13 +816,36 @@ Rectangle {
             motionPoints = points
             return
         }
-        var step = points.length / maxMotionPoints
-        var out = []
-        var i
-        for (i = 0; i < maxMotionPoints; ++i) {
-            var idx = Math.min(points.length - 1, Math.floor(i * step))
-            out.push(points[idx])
+
+        // Bucket by time and keep the strongest sample in each bucket.
+        // Index decimation loses peaks and produces uneven spacing at wide
+        // zoom levels.
+        function secOf(p) {
+            var t = Number(p.start || p.start_time || 0)
+            return t > 100000000000 ? t / 1000 : t
         }
+        var first = secOf(points[0])
+        var last = secOf(points[points.length - 1])
+        var span = Math.max(1, last - first)
+        var bucketSec = Math.max(1, Math.ceil(span / maxMotionPoints))
+
+        var out = []
+        var key = -1
+        var best = null
+        for (var i = 0; i < points.length; ++i) {
+            var p = points[i]
+            var k = Math.floor(secOf(p) / bucketSec)
+            if (k !== key) {
+                if (best)
+                    out.push(best)
+                key = k
+                best = p
+            } else if (Number(p.motion || 0) > Number(best.motion || 0)) {
+                best = p
+            }
+        }
+        if (best)
+            out.push(best)
         motionPoints = out
     }
 

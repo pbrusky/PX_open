@@ -128,6 +128,10 @@ private:
     // rollovers create fresh workers, so keep the state here and reapply it.
     QHash<QString, bool> m_playbackPausedByCamera;
     QHash<QString, double> m_playbackSpeedByCamera;
+    // Map clip-relative frame PTS to absolute media time for currentPosition().
+    QHash<QString, qint64> m_positionAnchorMs;
+    QHash<QString, qint64> m_positionAnchorPtsMs;
+    QHash<QString, qint64> m_lastFramePtsMs;
 
     QHash<QString, FrameQueue*> m_playbackQueues;
     QHash<QString, FFmpegWorker*> m_playbackWorkers;

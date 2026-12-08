@@ -746,9 +746,16 @@ Item {
             frigateRef.loadRecordingsRange(id, nowSec - 6 * 3600, nowSec)
         }
 
-        if (typeof frigateRef.loadMotionActivity === "function")
+        // Fetch the full default 24h view rather than the cached 6h wrapper,
+        // so the whole timeline has motion and event ticks immediately.
+        var dataNow = Math.floor(Date.now() / 1000)
+        if (typeof frigateRef.loadMotionActivityRange === "function")
+            frigateRef.loadMotionActivityRange(id, dataNow - 24 * 3600, dataNow)
+        else if (typeof frigateRef.loadMotionActivity === "function")
             frigateRef.loadMotionActivity(id)
-        if (typeof frigateRef.loadEvents === "function")
+        if (typeof frigateRef.loadEventsRange === "function")
+            frigateRef.loadEventsRange(id, dataNow - 24 * 3600, dataNow)
+        else if (typeof frigateRef.loadEvents === "function")
             frigateRef.loadEvents(id)
 
         recordingsPollTimer.tries = 0

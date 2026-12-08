@@ -14,6 +14,7 @@
 #include <QFile>
 #include <QUrl>
 #include <algorithm>
+#include <cmath>
 
 namespace {
 
@@ -56,25 +57,48 @@ QVariantList mergeTouchingOnly(QVariantList blocks, double gapTol = 120.0)
     return out;
 }
 
-QVariantList capMotionPoints(QVariantList points, int maxKeep = 400)
+QVariantList capMotionPoints(QVariantList points, int maxKeep = 2000)
 {
     if (points.size() <= maxKeep)
         return points;
 
+    // Keep the strongest sample in each time bucket. Keeping only the global
+    // top-N by motion drops entire stretches of the recording, which shows up
+    // as large empty gaps on the timeline.
     std::sort(points.begin(), points.end(), [](const QVariant& a, const QVariant& b) {
-        return a.toMap().value(QStringLiteral("motion")).toDouble()
-             > b.toMap().value(QStringLiteral("motion")).toDouble();
-    });
-    QVariantList top;
-    top.reserve(maxKeep);
-    for (int i = 0; i < maxKeep; ++i)
-        top.append(points.at(i));
-
-    std::sort(top.begin(), top.end(), [](const QVariant& a, const QVariant& b) {
         return a.toMap().value(QStringLiteral("start")).toDouble()
              < b.toMap().value(QStringLiteral("start")).toDouble();
     });
-    return top;
+
+    const double first = points.first().toMap().value(QStringLiteral("start")).toDouble();
+    const double last = points.last().toMap().value(QStringLiteral("start")).toDouble();
+    const double span = qMax(1.0, last - first);
+    const double bucketSec = qMax(1.0, std::ceil(span / double(maxKeep)));
+
+    QVariantList out;
+    out.reserve(maxKeep);
+    double key = -1.0;
+    QVariant best;
+    double bestMotion = -1.0;
+    for (const QVariant& v : std::as_const(points)) {
+        const QVariantMap m = v.toMap();
+        const double start = m.value(QStringLiteral("start")).toDouble();
+        const double motion = m.value(QStringLiteral("motion")).toDouble();
+        const double k = std::floor(start / bucketSec);
+        if (k != key) {
+            if (!best.isNull())
+                out.append(best);
+            key = k;
+            best = v;
+            bestMotion = motion;
+        } else if (motion > bestMotion) {
+            best = v;
+            bestMotion = motion;
+        }
+    }
+    if (!best.isNull())
+        out.append(best);
+    return out;
 }
 
 QString systemTzName()
@@ -382,7 +406,7 @@ void FrigateTimeline::loadRecordings(const QString& cameraId)
     }
 
     const qint64 nowSec = QDateTime::currentSecsSinceEpoch();
-    loadRecordingsRange(cameraId, nowSec - 6 * 3600, nowSec);
+    loadRecordingsRange(cameraId, nowSec - 24 * 3600, nowSec);
 }
 
 void FrigateTimeline::loadRecordingsRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec,
@@ -613,7 +637,7 @@ void FrigateTimeline::loadEvents(const QString& cameraId)
         return;
 
     const qint64 nowSec = QDateTime::currentSecsSinceEpoch();
-    loadEventsRange(cameraId, nowSec - 6 * 3600, nowSec);
+    loadEventsRange(cameraId, nowSec - 24 * 3600, nowSec);
 }
 
 void FrigateTimeline::loadEventsRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec)
@@ -748,7 +772,7 @@ void FrigateTimeline::loadMotionActivity(const QString& cameraId)
         return;
 
     const qint64 nowSec = QDateTime::currentSecsSinceEpoch();
-    loadMotionActivityRange(cameraId, nowSec - 6 * 3600, nowSec);
+    loadMotionActivityRange(cameraId, nowSec - 24 * 3600, nowSec);
 }
 
 void FrigateTimeline::loadMotionActivityRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec)
@@ -822,7 +846,7 @@ void FrigateTimeline::loadMotionActivityRange(const QString& cameraId, qint64 af
             return;
         }
 
-        points = capMotionPoints(points, 400);
+        points = capMotionPoints(points, 2000);
         m_motionByCamera[cameraId] = points;
         saveListToDisk(m_server, QStringLiteral("mot"), cameraId, points);
         emit motionActivityLoaded(cameraId, points);

@@ -769,6 +769,21 @@ void FrigatePlayback::startUrlWorker(const QString& cameraId, int gen, const QSt
 
     connect(worker, &FFmpegWorker::playbackFramePts, this,
             [this, cameraId](qint64 ptsMs) {
+        // Anchor on the first frame of a seek, or when a new clip restarts
+        // PTS from a lower value. Keep currentPosition() at real media time.
+        if (m_positionAnchorPtsMs.value(cameraId, -1) < 0
+                || ptsMs < m_lastFramePtsMs.value(cameraId, -1)) {
+            m_positionAnchorPtsMs[cameraId] = ptsMs;
+            m_positionAnchorMs[cameraId] = m_playbackPositionByCamera.value(cameraId, 0);
+        }
+        m_lastFramePtsMs[cameraId] = ptsMs;
+        const qint64 pos = m_positionAnchorMs.value(cameraId, 0)
+                           + (ptsMs - m_positionAnchorPtsMs.value(cameraId, 0));
+        if (pos > 0)
+            m_playbackPositionByCamera[cameraId] = pos;
+
+        // Deliberately do not emit playbackPositionChanged here: QML uses that
+        // signal to reset its own PTS anchor on seeks.
         emit playbackFramePts(cameraId, ptsMs);
     }, Qt::QueuedConnection);
 
@@ -1005,6 +1020,8 @@ void FrigatePlayback::startPlayback(const QString& cameraId, qint64 timestampMs)
     // creating a new one, and a paused worker would otherwise stay paused.
     m_playbackPausedByCamera[cameraId] = false;
     m_playbackSpeedByCamera[cameraId] = 1.0;
+    m_positionAnchorPtsMs[cameraId] = -1;
+    m_lastFramePtsMs[cameraId] = -1;
     if (FFmpegWorker* worker = m_playbackWorkers.value(cameraId, nullptr)) {
         worker->setPaused(false);
         worker->setPlaybackSpeed(1.0);
@@ -1232,6 +1249,9 @@ void FrigatePlayback::endPlaybackSession(const QString& cameraId)
     m_playbackEndSecByCamera.remove(cameraId);
     m_playbackPausedByCamera.remove(cameraId);
     m_playbackSpeedByCamera.remove(cameraId);
+    m_positionAnchorMs.remove(cameraId);
+    m_positionAnchorPtsMs.remove(cameraId);
+    m_lastFramePtsMs.remove(cameraId);
 }
 
 qint64 FrigatePlayback::currentPosition(const QString& cameraId) const

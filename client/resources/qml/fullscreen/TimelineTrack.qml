@@ -88,10 +88,12 @@ Rectangle {
                 return Math.max(0, Math.min(w, ratio * w))
             }
 
-            // Motion
+            // Motion — activity profile drawn only across active periods. A
+            // long gap between samples means no motion, so the waveform is
+            // broken there instead of bridging the gap with color.
             var pts = timeline.motionPoints || []
             var minM = trackBg.minMotion
-            ctx.fillStyle = NxStyle.motion
+            var profile = []
             for (var i = 0; i < pts.length; ++i) {
                 var p = pts[i]
                 var mot = Number(p.motion || 0)
@@ -102,23 +104,76 @@ Rectangle {
                     t = t / 1000
                 if (t < s || t > e)
                     continue
-                var mh = Math.min(h - 4, 14 + Math.min(22, mot / 8.0))
-                var mx = xOf(t * 1000)
-                ctx.fillRect(mx - 1, h - 2 - mh, 3, mh)
+                profile.push({ x: xOf(t * 1000), v: Math.min(1, mot / 100) })
+            }
+            profile.sort(function(a, b) { return a.x - b.x })
+
+            if (profile.length > 0) {
+                var baseY = h - 2
+                var maxH = h - 6
+                var gaps = []
+                for (var g = 1; g < profile.length; ++g)
+                    gaps.push(profile[g].x - profile[g - 1].x)
+                gaps.sort(function(a, b) { return a - b })
+                var medianGap = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0
+                var maxGap = Math.max(6, Math.min(24, medianGap * 1.8))
+
+                function drawRun(a, b) {
+                    if (b < a)
+                        return
+                    var peakY = function(pt) { return baseY - maxH * pt.v }
+                    ctx.beginPath()
+                    if (a === b) {
+                        var sx = profile[a].x
+                        ctx.moveTo(sx - 3, baseY)
+                        ctx.lineTo(sx, peakY(profile[a]))
+                        ctx.lineTo(sx + 3, baseY)
+                    } else {
+                        ctx.moveTo(profile[a].x, baseY)
+                        for (var k = a; k <= b; ++k)
+                            ctx.lineTo(profile[k].x, peakY(profile[k]))
+                        ctx.lineTo(profile[b].x, baseY)
+                    }
+                    ctx.closePath()
+                    ctx.fillStyle = NxStyle.motion
+                    ctx.globalAlpha = 0.45
+                    ctx.fill()
+                    ctx.globalAlpha = 1
+                    ctx.strokeStyle = NxStyle.motion
+                    ctx.lineWidth = 1
+                    ctx.stroke()
+                }
+
+                var runStart = 0
+                for (var idx = 1; idx <= profile.length; ++idx) {
+                    if (idx === profile.length
+                            || profile[idx].x - profile[idx - 1].x > maxGap) {
+                        drawRun(runStart, idx - 1)
+                        runStart = idx
+                    }
+                }
             }
 
-            // Events
+            // Events — one tick per pixel column; stacked events get a
+            // stronger alpha instead of being drawn on top of each other.
             var evs = timeline.events || []
-            ctx.fillStyle = NxStyle.event
+            var eventCols = {}
             for (var j = 0; j < evs.length; ++j) {
                 var et = Number(evs[j].start || 0)
                 if (et > 100000000000)
                     et = et / 1000
                 if (et < s || et > e)
                     continue
-                var ex = xOf(et * 1000)
-                ctx.fillRect(ex - 1, 2, 3, 18)
+                var ex = Math.round(xOf(et * 1000))
+                eventCols[ex] = (eventCols[ex] || 0) + 1
             }
+            ctx.fillStyle = NxStyle.event
+            for (var ecol in eventCols) {
+                var count = eventCols[ecol]
+                ctx.globalAlpha = count > 1 ? Math.min(1, 0.6 + count * 0.1) : 1
+                ctx.fillRect(Number(ecol) - 1, 2, 3, 18)
+            }
+            ctx.globalAlpha = 1
 
             // Export range
             if (timeline.exportStartMs > 0 && timeline.exportEndMs > timeline.exportStartMs) {
