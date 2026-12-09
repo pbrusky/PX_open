@@ -47,7 +47,7 @@
         <file>resources/qml/components/popups/OnvifDiscoveryPopup.qml</file>
         <file>resources/qml/components/popups/RestartPopup.qml</file>
         <file>resources/qml/components/popups/AboutWindow.qml</file>
-        <file>resources/qml/components/popups/CameraStatusPopup.qml</file>
+        <file>resources/qml/components/popups/CameraHealthPopup.qml</file>
         <file>resources/qml/components/popups/SettingsPopup.qml</file>
         <file>resources/qml/components/popups/ConfigEditorPopup.qml</file>
         <file>resources/qml/components/popups/ShortcutHelpPopup.qml</file>

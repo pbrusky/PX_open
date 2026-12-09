@@ -731,6 +731,18 @@ int FrigateStreamManager::cameraBitrateKbps(const QString& cameraName, bool full
     return m_statBitrate.value(statsKey(cameraName, fullscreen), 0);
 }
 
+qint64 FrigateStreamManager::cameraLastFrameAgeMs(const QString& cameraName, bool fullscreen) const
+{
+    FrameQueue* q = fullscreen ? m_fullscreenQueues.value(cameraName, nullptr)
+                               : m_queues.value(cameraName, nullptr);
+    if (!q)
+        return -1;
+    const qint64 last = q->lastFrameAtMs();
+    if (last <= 0)
+        return -1;
+    return QDateTime::currentMSecsSinceEpoch() - last;
+}
+
 QString FrigateStreamManager::cameraCodec(const QString& cameraName, bool fullscreen) const
 {
     return m_statCodec.value(statsKey(cameraName, fullscreen));

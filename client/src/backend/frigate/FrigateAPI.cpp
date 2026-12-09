@@ -480,6 +480,11 @@ int FrigateAPI::cameraBitrateKbps(const QString& cameraName, bool fullscreen) co
     return m_streamManager ? m_streamManager->cameraBitrateKbps(cameraName, fullscreen) : 0;
 }
 
+qint64 FrigateAPI::cameraLastFrameAgeMs(const QString& cameraName, bool fullscreen) const
+{
+    return m_streamManager ? m_streamManager->cameraLastFrameAgeMs(cameraName, fullscreen) : -1;
+}
+
 QString FrigateAPI::cameraCodec(const QString& cameraName, bool fullscreen) const
 {
     return m_streamManager ? m_streamManager->cameraCodec(cameraName, fullscreen) : QString();

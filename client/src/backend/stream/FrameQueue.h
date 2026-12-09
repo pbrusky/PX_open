@@ -41,6 +41,7 @@ public:
     void setMaxSize(int size) { m_maxSize = size; }
 
     Q_INVOKABLE bool hasFrames() const;
+    Q_INVOKABLE qint64 lastFrameAtMs() const { return m_lastFrameAtMs; }
     Q_INVOKABLE int frameCount() const;
     Q_INVOKABLE bool hasReceivedFrames() const;
     Q_INVOKABLE void resetReceived();
@@ -53,6 +54,7 @@ private:
     mutable QMutex m_mutex;
     int m_maxSize = 2;
     bool m_receivedAny = false;
+    qint64 m_lastFrameAtMs = 0;
 
     QImage m_lastImage;
     QQueue<QImage> m_imageQueue;

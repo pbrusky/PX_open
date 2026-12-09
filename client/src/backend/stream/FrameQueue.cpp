@@ -1,5 +1,7 @@
 #include "FrameQueue.h"
 
+#include <QDateTime>
+
 FrameQueue::FrameQueue(QObject* parent)
     : QObject(parent)
 {
@@ -18,6 +20,7 @@ void FrameQueue::pushFrame(AVFramePtr frame)
 
         m_frameQueue.enqueue(std::move(frame));
         m_receivedAny = true;
+        m_lastFrameAtMs = QDateTime::currentMSecsSinceEpoch();
     }
     emit frameReady();
 }

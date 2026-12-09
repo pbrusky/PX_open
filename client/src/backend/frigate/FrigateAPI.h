@@ -62,6 +62,7 @@ public:
     Q_INVOKABLE QString cameraResolution(const QString& cameraName, bool fullscreen = false) const;
     Q_INVOKABLE double cameraFps(const QString& cameraName, bool fullscreen = false) const;
     Q_INVOKABLE int cameraBitrateKbps(const QString& cameraName, bool fullscreen = false) const;
+    Q_INVOKABLE qint64 cameraLastFrameAgeMs(const QString& cameraName, bool fullscreen = false) const;
     Q_INVOKABLE QString cameraCodec(const QString& cameraName, bool fullscreen = false) const;
     Q_INVOKABLE QString cameraHwDevice(const QString& cameraName, bool fullscreen = false) const;
     Q_INVOKABLE bool cameraUsingHw(const QString& cameraName, bool fullscreen = false) const;

@@ -59,7 +59,7 @@ The manual server dialog also has Test Main / Test Sub buttons; they run the loc
 
 ## 6. Hardware decoding
 
-HW decode is attempted automatically per camera: D3D12VA → D3D11VA → DXVA2 → CUDA → QSV → Vulkan (Windows), VAAPI → CUDA → Vulkan (Linux), then software. Each tile shows a HW/SW badge; the Camera Status popup shows the exact device.
+HW decode is attempted automatically per camera: D3D12VA → D3D11VA → DXVA2 → CUDA → QSV → Vulkan (Windows), VAAPI → CUDA → Vulkan (Linux), then software. Each tile shows a HW/SW badge; the Camera Health window shows the exact device.
 
 If hardware frames cannot be copied to CPU memory, that camera automatically retries in software and is remembered across restarts. Set `PX_HWDEC=software` to force software decoding globally.
 

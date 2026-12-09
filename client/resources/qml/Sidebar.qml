@@ -24,7 +24,7 @@ Item {
     signal requestRemoveCamera(string cameraId)
     signal navigate(string page)
     signal cameraDropped(real x, real y, string cameraName)
-    signal cameraStatusRequested()
+    signal cameraHealthRequested()
 
     //
     // Reusable menu row
@@ -129,8 +129,8 @@ Item {
                     spacing: 4
 
                     MenuRow {
-                        text: "Camera Status"
-                        onClicked: { serverNameContextMenu.close(); sidebar.cameraStatusRequested() }
+                        text: "Camera Health"
+                        onClicked: { serverNameContextMenu.close(); sidebar.cameraHealthRequested() }
                     }
                     MenuRow {
                         text: "Add Camera"

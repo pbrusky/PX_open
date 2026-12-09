@@ -26,14 +26,14 @@ Clip export uses Frigate's own recording segment sizes (`segment_size`) to estim
 ## Hardware decoding
 
 - Cascade of HW decoder paths, first working one wins (Windows: D3D12VA → D3D11VA → DXVA2 → CUDA → QSV → Vulkan; Linux: VAAPI → CUDA → Vulkan).
-- Explicit HW/SW state from the decoder; the tile badge, info panel, and Camera Status popup reflect what actually decoded.
+- Explicit HW/SW state from the decoder; the tile badge, info panel, and Camera Health window reflect what actually decoded.
 - Self-healing: if a hardware frame can't be transferred to CPU memory, that camera restarts in software and is remembered across restarts.
 - `PX_HWDEC=software` forces software globally.
 - Known limit: 4256×1888 H.264 is too wide for the hardware decoder; H.265 at that resolution works.
 
-## Camera Status
+## Camera Health
 
-Right-click the server name (or use the caret) → **Camera Status** opens a panel listing cameras, online/offline state, and the decode device for both Grid and Fullscreen streams.
+Right-click the server name (or use the caret) → **Camera Health** opens a window listing cameras with grid/fullscreen FPS, bitrate, decode device, last-frame age, and status (OK, Stalled, No stream, or Offline). It refreshes every 2 seconds.
 
 ## Camera snapshots
 
@@ -51,7 +51,7 @@ shows "Saved" / "Save failed" in the top bar.
 
 All dialogs now open as separate desktop windows with a normal title bar,
 instead of dimming overlays inside the main window: **About**, **Settings**,
-**Camera Status**, **Add Camera**, **Edit Camera**, **Config Editor**,
+**Camera Health**, **Add Camera**, **Edit Camera**, **Config Editor**,
 **ONVIF Discovery**, **Keyboard Shortcuts**, **Remove Camera**, and the
 **Frigate restarting** notice. Each can be closed with its Close button or the
 title-bar X. The ONVIF Discovery window is launched from Add/Edit Camera and

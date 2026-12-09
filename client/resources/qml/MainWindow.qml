@@ -248,7 +248,7 @@ ApplicationWindow {
         onRequestRemoveCamera: function(id) { mainWindow.pendingRemoveCameraId = id; var host = (mainWindow.onServerView) ? contentLoader.item : null; popupManager.openPopup("qrc:/app/resources/qml/components/popups/RemoveCameraPopup.qml", { frigateRef: frigateRef, cameraId: id, popupManager: popupManager, gridHost: host }) }
         onCameraDropped: function(x, y, cameraName) { if (mainWindow.dropHandler) mainWindow.dropHandler.dropCamera(x, y, cameraName) }
         onNavigate: function(page) { nav.handle(page) }
-        onCameraStatusRequested: popupManager.openPopup("qrc:/app/resources/qml/components/popups/CameraStatusPopup.qml", { mainWindow: mainWindow, frigateRef: frigateRef })
+        onCameraHealthRequested: popupManager.openPopup("qrc:/app/resources/qml/components/popups/CameraHealthPopup.qml", { mainWindow: mainWindow, frigateRef: frigateRef })
     }
 
     Rectangle {
