@@ -35,6 +35,16 @@ Clip export uses Frigate's own recording segment sizes (`segment_size`) to estim
 
 Right-click the server name (or use the caret) → **Camera Status** opens a panel listing cameras, online/offline state, and the decode device for both Grid and Fullscreen streams.
 
+## Standalone dialog windows
+
+All dialogs now open as separate desktop windows with a normal title bar,
+instead of dimming overlays inside the main window: **About**, **Settings**,
+**Camera Status**, **Add Camera**, **Edit Camera**, **Config Editor**,
+**ONVIF Discovery**, **Keyboard Shortcuts**, **Remove Camera**, and the
+**Frigate restarting** notice. Each can be closed with its Close button or the
+title-bar X. The ONVIF Discovery window is launched from Add/Edit Camera and
+still fills the camera fields in the parent window.
+
 ## Logging
 
 Settings → Logging has a master switch and categories: Hardware decoding, Stream events, Statistics, Server discovery. The log file rotates at 1 MB, shows its size, and can be opened or cleared from Settings. Startup console output is now just `PX Open starting...`.

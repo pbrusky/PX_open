@@ -1,5 +1,15 @@
 # Troubleshooting & FAQ
 
+## Dialogs
+
+**I clicked a menu item but no dialog appeared.**
+
+Dialogs open as separate desktop windows, not as overlays in the main window.
+Check behind the main window, on the taskbar, or on another monitor. Each
+window has its own title bar and Close button; the title-bar X works too.
+
+---
+
 ## Discovery
 
 **No servers appear in the discovery list.**

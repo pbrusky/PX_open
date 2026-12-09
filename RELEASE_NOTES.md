@@ -26,6 +26,7 @@
 - Removed unused Qt/source directories, D3D texture path, duplicate discovery code, old playback worker, and unused renderer files.
 
 **UI**
+- All dialogs now open as standalone windows with title bars: About, Settings, Camera Status, Add/Edit Camera, Config Editor, ONVIF Discovery, Keyboard Shortcuts, Remove Camera, and the Frigate restarting notice.
 - Removed the non-working camera search; rebalanced the sidebar with lower Layouts and more camera space.
 - Bigger menus and caret-driven server menu; compact info panels in grid and fullscreen with clearer text.
 - Codec names display **H.265/HEVC** instead of `hevc`.
