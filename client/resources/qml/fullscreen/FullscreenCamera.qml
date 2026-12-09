@@ -195,8 +195,6 @@ Item {
             if (root.isPlayback && !root.playbackReady) {
                 root.isPlayback = false
                 root.playbackReady = false
-                if (timelineLoader.item)
-                    timelineLoader.item.playbackReady = false
                 root.loadSecs = 0
                 root._activeSeekGen = -1
                 forcePlaybackTimer.stop()
@@ -252,8 +250,6 @@ Item {
                 stop()
                 root.isPlayback = false
                 root.playbackReady = false
-                if (timelineLoader.item)
-                    timelineLoader.item.playbackReady = false
                 root.loadSecs = 0
                 root._activeSeekGen = -1
                 playbackVideo.queue = null
@@ -461,10 +457,6 @@ Item {
     function markPlaybackReady() {
         if (root._activeSeekGen < 0 || root._seekGen !== root._activeSeekGen)
             return
-        // Restart the timeline clock as soon as real frames exist, including
-        // when re-seeking while playback was already active.
-        if (timelineLoader.item)
-            timelineLoader.item.playbackReady = true
         if (root.playbackReady)
             return
 
@@ -612,13 +604,10 @@ Item {
             root.playbackQueue = null
         }
         // A seek starts a fresh worker at 1x and unpaused. Keep the transport
-        // UI in sync, and cancel any reverse scrubbing still in flight — but
-        // not when this seek came from the reverse timer itself.
-        if (timelineLoader.item && !timelineLoader.item.reverseSeekInFlight) {
+        // UI in sync with that.
+        if (timelineLoader.item) {
             timelineLoader.item.playbackPaused = false
             timelineLoader.item.playbackSpeed = 1
-            if (typeof timelineLoader.item.stopReverse === "function")
-                timelineLoader.item.stopReverse()
         }
         // Push the same reset to the backend so a worker reused by the seek
         // cannot stay paused at the old speed while the UI shows playing.
@@ -649,7 +638,6 @@ Item {
         if (timelineLoader.item) {
             timelineLoader.item.isPlayback = true
             timelineLoader.item.playbackPositionMs = tsMs
-            timelineLoader.item.playbackReady = false
             timelineLoader.item.followLive = false
             if (typeof timelineLoader.item.resetPtsAnchor === "function")
                 timelineLoader.item.resetPtsAnchor()
@@ -680,7 +668,6 @@ Item {
         if (timelineLoader.item) {
             timelineLoader.item.isPlayback = false
             timelineLoader.item.playbackPositionMs = 0
-            timelineLoader.item.playbackReady = false
             timelineLoader.item.followLive = true
             if (typeof timelineLoader.item.applyDefaultView === "function")
                 timelineLoader.item.applyDefaultView()
@@ -910,7 +897,6 @@ Item {
             timelineLoader.item.allowAutoReveal = false
             timelineLoader.item.collapsed = true
             timelineLoader.item.isPlayback = false
-            timelineLoader.item.playbackReady = false
             if (typeof timelineLoader.item.clearExportRange === "function")
                 timelineLoader.item.clearExportRange()
             if (timelineLoader.item.exportConfirm && timelineLoader.item.exportConfirm.visible)

@@ -18,8 +18,6 @@ Rectangle {
     signal hoverTimeChanged(real tsMs)
     signal refreshRequested()
 
-    property bool panActive: false
-
     // Cached view — updated from timeline, not via function bindings
     property real viewStart: timeline && timeline.viewStartTs > 0 ? timeline.viewStartTs : 0
     property real viewEnd: timeline && timeline.viewEndTs > timeline.viewStartTs ? timeline.viewEndTs : 1
@@ -234,7 +232,6 @@ Rectangle {
             if (event.modifiers & Qt.ShiftModifier) {
                 panning = true
                 dragging = false
-                trackBg.panActive = true
                 var step = event.x - lastX
                 lastX = event.x
                 if (Math.abs(step) > 0.5)
@@ -258,20 +255,17 @@ Rectangle {
             lastX = event.x
             dragging = false
             panning = false
-            trackBg.panActive = false
         }
 
         onReleased: function(event) {
             if (!timeline) {
                 dragging = false
                 panning = false
-                trackBg.panActive = false
                 return
             }
 
             if (panning) {
                 panning = false
-                trackBg.panActive = false
                 return
             }
 

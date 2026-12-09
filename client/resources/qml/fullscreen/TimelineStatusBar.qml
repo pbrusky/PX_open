@@ -12,7 +12,6 @@ Rectangle {
     property real exportPercent: 0
     property bool isPlayback: false
     property bool playbackPaused: false
-    property bool playbackReversed: false
     property real playbackSpeed: 1
 
     signal calendarToggled()
@@ -24,7 +23,6 @@ Rectangle {
     signal cancelExportRequested()
     signal skipRequested(real deltaMs)
     signal togglePauseRequested()
-    signal toggleReverseRequested()
     signal speedSelected(real speed)
 
     component TransportButton: Rectangle {

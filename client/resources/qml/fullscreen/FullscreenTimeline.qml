@@ -128,14 +128,7 @@ Rectangle {
     property real startTs: 0
     property real endTs: 0
     property bool isPlayback: false
-    // The playhead clock must not advance until real frames are on screen.
-    property bool playbackReady: false
     property bool playbackPaused: false
-    property bool playbackReversed: false
-    property real reversePositionMs: 0
-    // Set around reverse timer seeks so onTimelineSeek() does not cancel the
-    // very reverse pass that produced them.
-    property bool reverseSeekInFlight: false
     property real playbackSpeed: 1
     property real hoverTsMs: -1
     property real currentTimeMs: Date.now()
@@ -176,8 +169,6 @@ Rectangle {
     }
 
     function togglePlaybackPause() {
-        if (playbackReversed)
-            stopReverse()
         var id = timeline.playbackCameraId()
         timeline.playbackPaused = !timeline.playbackPaused
         if (frigateRef && typeof frigateRef.setPlaybackPaused === "function" && id !== "")
@@ -189,50 +180,6 @@ Rectangle {
         timeline.playbackSpeed = speed
         if (frigateRef && typeof frigateRef.setPlaybackSpeed === "function" && id !== "")
             frigateRef.setPlaybackSpeed(id, speed)
-    }
-
-    function stopReverse() {
-        playbackReversed = false
-        reverseTimer.stop()
-    }
-
-    function toggleReversePlayback() {
-        if (playbackReversed) {
-            stopReverse()
-            return
-        }
-        var id = timeline.playbackCameraId()
-        if (!frigateRef || id === "")
-            return
-        // Start from the moving playhead, not the backend's last-seek value.
-        reversePositionMs = playbackPositionMs
-        if (reversePositionMs <= 0)
-            return
-        playbackReversed = true
-        reverseTimer.start()
-    }
-
-    Timer {
-        id: reverseTimer
-        interval: 500
-        repeat: true
-        running: false
-        onTriggered: {
-            if (!timeline.playbackReversed || !timeline.isPlayback) {
-                timeline.playbackReversed = false
-                stop()
-                return
-            }
-            var stepMs = 500 * Math.max(1, timeline.playbackSpeed)
-            timeline.reversePositionMs = Math.max(0, timeline.reversePositionMs - stepMs)
-            timeline.reverseSeekInFlight = true
-            timeline.seekRequested(timeline.reversePositionMs)
-            timeline.reverseSeekInFlight = false
-            if (timeline.reversePositionMs <= 0) {
-                timeline.playbackReversed = false
-                stop()
-            }
-        }
     }
 
     function updatePlayhead() {
@@ -703,7 +650,6 @@ Rectangle {
 
     onIsPlaybackChanged: {
         if (!isPlayback) {
-            stopReverse()
             followLive = true
             playbackPaused = false
             playbackSpeed = 1
@@ -1126,7 +1072,6 @@ Rectangle {
         calendarOpen: timeline.calendarOpen
         isPlayback: timeline.isPlayback
         playbackPaused: timeline.playbackPaused
-        playbackReversed: timeline.playbackReversed
         playbackSpeed: timeline.playbackSpeed
         exportBusy: timeline.exportBusy
         exportPercent: timeline.exportPercent
@@ -1150,7 +1095,6 @@ Rectangle {
         onCancelExportRequested: timeline.cancelExport()
         onSkipRequested: function(deltaMs) { timeline.skipPlayback(deltaMs) }
         onTogglePauseRequested: timeline.togglePlaybackPause()
-        onToggleReverseRequested: timeline.toggleReversePlayback()
         onSpeedSelected: function(speed) { timeline.selectPlaybackSpeed(speed) }
     }
 
