@@ -17,6 +17,8 @@ Item {
     property bool playbackReady: false
     property bool mainReady: false
 
+    property alias mainVideo: mainVideo
+
     signal mainPromoted(string reason)
 
     onSubQueueChanged: {

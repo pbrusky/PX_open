@@ -31,6 +31,8 @@ public:
     // Preferred path
     void pushFrame(AVFramePtr frame);
     AVFramePtr popFrame();
+    // Newest frame without removing it (used for snapshots).
+    AVFramePtr peekFrame() const;
 
     // Legacy QImage path
     Q_INVOKABLE QImage popImage();

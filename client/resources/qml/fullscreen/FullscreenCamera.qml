@@ -1,5 +1,6 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
+import QtQuick.Dialogs
 import PxOpen 1.0
 
 Item {
@@ -372,6 +373,7 @@ Item {
     }
 
     FullscreenTopBar {
+        id: fullscreenTopBar
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
@@ -383,6 +385,44 @@ Item {
         trueMain: root.trueMain
         onExitRequested: root.tryExit()
         onReturnToLiveRequested: root.returnToLive()
+        onSnapshotRequested: root.requestSnapshot()
+    }
+
+    function requestSnapshot() {
+        var cam = (root.cameraName !== "" ? root.cameraName : root.cameraId)
+                  .toString().replace(/[^\w\-]+/g, "_")
+        snapshotDialog.selectedFile = "file:///" + cam + "_"
+                                      + Qt.formatDateTime(new Date(), "yyyyMMdd_HHmmss")
+                                      + ".jpg"
+        snapshotDialog.open()
+    }
+
+    FileDialog {
+        id: snapshotDialog
+        title: "Save camera snapshot"
+        fileMode: FileDialog.SaveFile
+        nameFilters: ["JPEG image (*.jpg)"]
+        defaultSuffix: "jpg"
+        onAccepted: {
+            var path = selectedFile.toString()
+            if (path.indexOf("file:///") === 0)
+                path = path.substring(8)
+            else if (path.indexOf("file://") === 0)
+                path = path.substring(7)
+            path = decodeURIComponent(path)
+
+            var target = root.isPlayback ? playbackVideo : liveLayers.mainVideo
+            var ok = (target && typeof target.saveSnapshot === "function")
+                     ? target.saveSnapshot(path) : false
+            fullscreenTopBar.snapshotStatus = ok ? "Saved" : "Save failed"
+            snapshotStatusTimer.restart()
+        }
+    }
+
+    Timer {
+        id: snapshotStatusTimer
+        interval: 2000
+        onTriggered: fullscreenTopBar.snapshotStatus = ""
     }
 
     Loader {

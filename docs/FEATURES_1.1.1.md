@@ -35,6 +35,18 @@ Clip export uses Frigate's own recording segment sizes (`segment_size`) to estim
 
 Right-click the server name (or use the caret) → **Camera Status** opens a panel listing cameras, online/offline state, and the decode device for both Grid and Fullscreen streams.
 
+## Camera snapshots
+
+Each camera tile has a camera button in its top-right hover controls. Clicking
+it briefly starts that camera's main stream, waits for the first frame, and
+opens a Save dialog for a JPG (`<camera>_<timestamp>.jpg`). The main stream is
+stopped again after the snapshot, so the grid continues using its usual sub
+stream. A short status message on the tile shows success or failure.
+
+In fullscreen, the top bar has the same camera button. It saves the visible
+main stream while live, or the current recorded frame during playback, and
+shows "Saved" / "Save failed" in the top bar.
+
 ## Standalone dialog windows
 
 All dialogs now open as separate desktop windows with a normal title bar,

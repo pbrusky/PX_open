@@ -32,6 +32,11 @@ Item {
     property real originalX: 0
     property real originalY: 0
 
+    // Main-stream snapshot state
+    property string snapshotPath: ""
+    property var mainSnapshotQueue: null
+    property int snapshotWaitTicks: 0
+
     property bool isOnline: cameraName !== "" && frameQueue !== null
 
     signal removeRequested()
@@ -140,6 +145,12 @@ Item {
         color: NxStyle.background
         radius: NxStyle.radius
         visible: frameQueue === null
+    }
+
+    // Hidden item used only to grab a frame from the main-stream queue.
+    CameraVideoItem {
+        id: mainSnapshotVideo
+        visible: false
     }
 
     CameraVideoItem {
@@ -287,15 +298,43 @@ Item {
                 path = path.substring(8)
             else if (path.indexOf("file://") === 0)
                 path = path.substring(7)
-            path = decodeURIComponent(path)
+            snapshotPath = decodeURIComponent(path)
 
-            tileOverlay.snapshotStatus = "Saving…"
+            tileOverlay.snapshotStatus = "Opening main stream…"
             snapshotStatusTimer.restart()
-            tileVideo.grabToImage(function(result) {
-                tileOverlay.snapshotStatus = (result && result.saveToFile(path))
-                                             ? "Saved" : "Save failed"
+            mainSnapshotQueue = (frigateRef && typeof frigateRef.getFullscreenQueue === "function")
+                                ? frigateRef.getFullscreenQueue(tile.cameraName) : null
+            mainSnapshotVideo.queue = mainSnapshotQueue
+            snapshotWaitTicks = 0
+            mainSnapshotWaitTimer.restart()
+        }
+    }
+
+    Timer {
+        id: mainSnapshotWaitTimer
+        interval: 120
+        repeat: true
+        onTriggered: {
+            snapshotWaitTicks++
+            var ready = mainSnapshotQueue
+                        && typeof mainSnapshotQueue.hasFrames === "function"
+                        && mainSnapshotQueue.hasFrames()
+            if (ready) {
+                stop()
+                var ok = mainSnapshotVideo.saveSnapshot(snapshotPath)
+                tileOverlay.snapshotStatus = ok ? "Saved" : "Save failed"
                 snapshotStatusTimer.restart()
-            })
+            } else if (snapshotWaitTicks >= 80) {
+                stop()
+                tileOverlay.snapshotStatus = "Main stream timed out"
+                snapshotStatusTimer.restart()
+            } else {
+                return
+            }
+            mainSnapshotVideo.queue = null
+            mainSnapshotQueue = null
+            if (frigateRef && typeof frigateRef.stopFullscreenStream === "function")
+                frigateRef.stopFullscreenStream(tile.cameraName)
         }
     }
 

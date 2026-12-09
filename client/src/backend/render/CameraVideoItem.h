@@ -5,6 +5,7 @@
 #include <QQuickItem>
 #include <QImage>
 #include <QPointer>
+#include <QString>
 
 #include <atomic>
 
@@ -28,6 +29,9 @@ public:
     void setQueue(QObject* q);
 
     bool hasFrame() const { return m_hasFrame; }
+
+    // Save the newest frame from the current queue (PNG/JPG by extension).
+    Q_INVOKABLE bool saveSnapshot(const QString& filePath);
 
 signals:
     void queueChanged();

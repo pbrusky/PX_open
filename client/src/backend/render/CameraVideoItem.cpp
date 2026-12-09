@@ -159,6 +159,22 @@ QImage CameraVideoItem::convertFrame(const AVFrame* frame)
     return img;
 }
 
+bool CameraVideoItem::saveSnapshot(const QString& filePath)
+{
+    FrameQueue* q = m_queue.data();
+    if (!q || filePath.isEmpty())
+        return false;
+
+    AVFramePtr frame = q->peekFrame();
+    if (!frame)
+        return false;
+
+    QImage img = convertFrame(frame.get());
+    if (img.isNull())
+        return false;
+    return img.save(filePath);
+}
+
 QSGNode* CameraVideoItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
 {
     QSGSimpleTextureNode* node = static_cast<QSGSimpleTextureNode*>(oldNode);

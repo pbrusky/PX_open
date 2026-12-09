@@ -14,6 +14,7 @@ Item {
     property bool trueMain: false
     property var frigateRef: null
     property bool infoVisible: false
+    property string snapshotStatus: ""
 
     property string codecText: ""
     property string decodeText: ""
@@ -23,6 +24,7 @@ Item {
 
     signal exitRequested()
     signal returnToLiveRequested()
+    signal snapshotRequested()
 
     function refreshInfo() {
         var name = root.cameraName
@@ -93,6 +95,31 @@ Item {
                 width: 22
                 height: 22
                 radius: 3
+                color: snapshotArea.containsMouse ? "#404060" : "#00000055"
+                border.color: "#666666"
+                border.width: 1
+
+                Image {
+                    anchors.centerIn: parent
+                    width: 14
+                    height: 14
+                    source: "qrc:/app/assets/icons/nx/cameras.svg"
+                    fillMode: Image.PreserveAspectFit
+                }
+
+                MouseArea {
+                    id: snapshotArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.snapshotRequested()
+                }
+            }
+
+            Rectangle {
+                width: 22
+                height: 22
+                radius: 3
                 color: infoArea.containsMouse ? "#404060" : "#00000055"
                 border.color: "#666666"
                 border.width: 1
@@ -119,6 +146,17 @@ Item {
                 }
             }
         }
+    }
+
+    Text {
+        anchors.right: parent.right
+        anchors.rightMargin: 180
+        anchors.verticalCenter: parent.verticalCenter
+        text: root.snapshotStatus
+        color: "#90CAF9"
+        font.pixelSize: 12
+        visible: root.snapshotStatus !== ""
+        z: 2
     }
 
     Rectangle {

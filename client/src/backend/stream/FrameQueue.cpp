@@ -30,6 +30,14 @@ AVFramePtr FrameQueue::popFrame()
     return m_frameQueue.dequeue();
 }
 
+AVFramePtr FrameQueue::peekFrame() const
+{
+    QMutexLocker locker(&m_mutex);
+    if (m_frameQueue.isEmpty())
+        return nullptr;
+    return m_frameQueue.last();
+}
+
 QImage FrameQueue::popImage()
 {
     QMutexLocker locker(&m_mutex);
