@@ -18,6 +18,9 @@ Item {
 
     signal infoRequested()
     signal removeRequested()
+    signal snapshotRequested()
+
+    property string snapshotStatus: ""
 
     readonly property color plate: "#000000E6"
     readonly property color plateText: "#F1F3F5"
@@ -73,9 +76,9 @@ Item {
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.leftMargin: 4
-        anchors.topMargin: 30
-        height: 22
-        width: nameRow.implicitWidth + 18
+        anchors.topMargin: 36
+        height: 28
+        width: nameRow.implicitWidth + 22
         color: overlay.plate
         border.color: "#00000066"
         border.width: 1
@@ -85,14 +88,14 @@ Item {
         Row {
             id: nameRow
             anchors.left: parent.left
-            anchors.leftMargin: 8
+            anchors.leftMargin: 10
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 7
+            spacing: 8
 
             Rectangle {
-                width: 6
-                height: 6
-                radius: 3
+                width: 8
+                height: 8
+                radius: 4
                 anchors.verticalCenter: parent.verticalCenter
                 color: overlay.isOnline ? NxStyle.online : NxStyle.offline
             }
@@ -101,7 +104,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: overlay.cameraName
                 color: overlay.plateText
-                font.pixelSize: 12
+                font.pixelSize: 14
                 font.bold: true
             }
 
@@ -109,8 +112,8 @@ Item {
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: overlay.decodeMode !== ""
-                width: decodeText.implicitWidth + 10
-                height: 16
+                width: decodeText.implicitWidth + 12
+                height: 18
                 radius: 2
                 color: overlay.decodeMode === "HW" ? "#1E3A2B" : "#3A2E1E"
                 border.color: overlay.decodeMode === "HW" ? "#81C784" : "#FFB74D"
@@ -121,7 +124,7 @@ Item {
                     anchors.centerIn: parent
                     text: overlay.decodeMode
                     color: overlay.decodeMode === "HW" ? "#81C784" : "#FFB74D"
-                    font.pixelSize: 10
+                    font.pixelSize: 11
                     font.bold: true
                 }
             }
@@ -136,12 +139,12 @@ Item {
         anchors.right: parent.right
         anchors.topMargin: 4
         anchors.rightMargin: 4
-        spacing: 4
+        spacing: 6
         z: 10
 
         Rectangle {
-            width: clockText.implicitWidth + 16
-            height: 22
+            width: clockText.implicitWidth + 20
+            height: 28
             color: overlay.plate
             border.color: "#00000066"
             border.width: 1
@@ -150,14 +153,42 @@ Item {
                 id: clockText
                 anchors.centerIn: parent
                 color: "#D6DAE0"
-                font.pixelSize: 11
+                font.pixelSize: 13
                 text: ""
             }
         }
 
         Rectangle {
-            width: 22
-            height: 22
+            width: 28
+            height: 28
+            radius: 1
+            color: snapshotArea.containsMouse ? NxStyle.surfaceHover : overlay.plate
+            border.color: "#00000066"
+            border.width: 1
+            opacity: overlay.hovered ? 1.0 : 0.0
+            Behavior on opacity { NumberAnimation { duration: 120 } }
+
+            Image {
+                anchors.centerIn: parent
+                width: 18
+                height: 18
+                source: "qrc:/app/assets/icons/nx/cameras.svg"
+                fillMode: Image.PreserveAspectFit
+            }
+
+            MouseArea {
+                id: snapshotArea
+                anchors.fill: parent
+                hoverEnabled: true
+                preventStealing: true
+                acceptedButtons: Qt.LeftButton
+                onClicked: overlay.snapshotRequested()
+            }
+        }
+
+        Rectangle {
+            width: 28
+            height: 28
             radius: 1
             color: infoArea.containsMouse ? NxStyle.surfaceHover : overlay.plate
             border.color: "#00000066"
@@ -167,8 +198,8 @@ Item {
 
             Image {
                 anchors.centerIn: parent
-                width: 14
-                height: 14
+                width: 18
+                height: 18
                 source: "qrc:/app/assets/icons/nx/info.svg"
                 fillMode: Image.PreserveAspectFit
             }
@@ -184,8 +215,8 @@ Item {
         }
 
         Rectangle {
-            width: 22
-            height: 22
+            width: 28
+            height: 28
             radius: 1
             color: closeArea.containsMouse ? "#5A1A1A" : overlay.plate
             border.color: "#00000066"
@@ -195,8 +226,8 @@ Item {
 
             Image {
                 anchors.centerIn: parent
-                width: 14
-                height: 14
+                width: 18
+                height: 18
                 source: "qrc:/app/assets/icons/nx/close.svg"
                 fillMode: Image.PreserveAspectFit
             }
@@ -210,6 +241,18 @@ Item {
                 onClicked: overlay.removeRequested()
             }
         }
+    }
+
+    Text {
+        anchors.left: parent.left
+        anchors.leftMargin: 6
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 6
+        text: overlay.snapshotStatus
+        color: "#90CAF9"
+        font.pixelSize: 11
+        z: 12
+        visible: overlay.snapshotStatus !== ""
     }
 
     // ------------------------------------------------------------------

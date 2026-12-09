@@ -1,5 +1,6 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
+import QtQuick.Dialogs
 import PxOpen 1.0
 import "qrc:/app/resources/qml/js/CameraUtils.js" as CameraUtils
 
@@ -142,6 +143,7 @@ Item {
     }
 
     CameraVideoItem {
+        id: tileVideo
         anchors.fill: parent
         queue: frameQueue
         visible: frameQueue !== null
@@ -263,6 +265,44 @@ Item {
         onRemoveRequested: {
             tile.handleRemove()
         }
+        onSnapshotRequested: {
+            var cam = (tile.cameraName !== "" ? tile.cameraName : "camera")
+                      .toString().replace(/[^\w\-]+/g, "_")
+            snapshotDialog.selectedFile = "file:///" + cam + "_"
+                                          + Qt.formatDateTime(new Date(), "yyyyMMdd_HHmmss")
+                                          + ".jpg"
+            snapshotDialog.open()
+        }
+    }
+
+    FileDialog {
+        id: snapshotDialog
+        title: "Save camera snapshot"
+        fileMode: FileDialog.SaveFile
+        nameFilters: ["JPEG image (*.jpg)"]
+        defaultSuffix: "jpg"
+        onAccepted: {
+            var path = selectedFile.toString()
+            if (path.indexOf("file:///") === 0)
+                path = path.substring(8)
+            else if (path.indexOf("file://") === 0)
+                path = path.substring(7)
+            path = decodeURIComponent(path)
+
+            tileOverlay.snapshotStatus = "Saving…"
+            snapshotStatusTimer.restart()
+            tileVideo.grabToImage(function(result) {
+                tileOverlay.snapshotStatus = (result && result.saveToFile(path))
+                                             ? "Saved" : "Save failed"
+                snapshotStatusTimer.restart()
+            })
+        }
+    }
+
+    Timer {
+        id: snapshotStatusTimer
+        interval: 2000
+        onTriggered: tileOverlay.snapshotStatus = ""
     }
 
     Rectangle {
