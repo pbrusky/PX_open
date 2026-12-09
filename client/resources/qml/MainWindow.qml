@@ -216,7 +216,7 @@ ApplicationWindow {
         isStartupPage: contentLoader.item && contentLoader.item.objectName === "StartupPage"
         isCameraPage: mainWindow.onServerView
         serverName: mainWindow.serverName
-        onAboutRequested: popupManager.openPopup("qrc:/app/resources/qml/components/popups/AboutPopup.qml", { mainWindow: mainWindow, popupManager: popupManager })
+        onAboutRequested: popupManager.openPopup("qrc:/app/resources/qml/components/popups/AboutWindow.qml", { mainWindow: mainWindow, popupManager: popupManager })
         onSettingsRequested: popupManager.openPopup("qrc:/app/resources/qml/components/popups/SettingsPopup.qml", { mainWindow: mainWindow })
         onDisconnectRequested: session.disconnectFromServer()
         onExitRequested: Qt.quit()
@@ -293,6 +293,6 @@ ApplicationWindow {
     }
 
     PopupManager { id: popupManager; anchors.fill: parent; z: 999999 }
-    RestartPopup { id: restartPopup; anchors.fill: parent; frigateRef: mainWindow.frigateRef; visible: false; z: 2000000 }
+    RestartPopup { id: restartPopup; mainWindow: mainWindow; frigateRef: mainWindow.frigateRef; visible: false }
     Loader { id: connectionsLoader; source: "qrc:/app/resources/qml/MainWindowConnections.qml"; asynchronous: false; visible: false; onLoaded: { var c = connectionsLoader.item; c.mainWindow = mainWindow; c.frigateRef = frigateRef; c.topbar = topbar; c.sidebarWrapper = sidebarWrapper; c.contentLoader = contentLoader; c.restartPopup = restartPopup; c.frigatePollTimer = frigatePollTimer; c.popupManager = popupManager } }
 }

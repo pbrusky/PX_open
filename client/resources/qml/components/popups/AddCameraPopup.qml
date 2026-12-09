@@ -1,19 +1,36 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
+import QtQuick.Window 2.15
 import PxOpen 1.0
 
-Item {
+ApplicationWindow {
     id: popupRoot
     objectName: "AddCameraPopup"
 
-    anchors.fill: parent
-    z: 999999
+    width: 560
+    height: 660
+    title: "Add Camera"
+    color: NxStyle.surfaceAlt
 
     signal closeRequested()
 
+    property var mainWindow
     property var popupManager
     property var frigateRef
+    property bool _closing: false
+
+    x: mainWindow ? mainWindow.x + (mainWindow.width - width) / 2 : Screen.width / 2 - width / 2
+    y: mainWindow ? mainWindow.y + (mainWindow.height - height) / 2 : Screen.height / 2 - height / 2
+
+    function handleClosing() {
+        if (_closing)
+            return
+        _closing = true
+        closeRequested()
+    }
+
+    onClosing: handleClosing()
 
     property string cameraId: ""
     property string mainStreamUrl: ""
@@ -40,6 +57,7 @@ Item {
         onLoaded: {
             item.frigateRef = popupRoot.frigateRef
             item.addCameraPopupRef = popupRoot
+            item.mainWindow = popupRoot.mainWindow
 
             item.closeRequested.connect(function() {
                 onvifLoader.active = false
@@ -47,33 +65,9 @@ Item {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: "#000000AA"
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: popupRoot.closeRequested()
-        }
-    }
-
-    Rectangle {
+    Item {
         id: container
-        width: Math.min(560, popupRoot.width - 40)
-        height: Math.min(660, popupRoot.height - 40)
-        anchors.centerIn: parent
-        radius: 6
-        color: NxStyle.surfaceAlt
-        border.color: NxStyle.borderStrong
-        border.width: 1
-
-        // Absorb clicks on non-interactive parts of the dialog. Without this
-        // shield, clicks on labels, gaps, or the dialog background fall through
-        // to the dimming MouseArea behind it and close the dialog.
-        MouseArea {
-            anchors.fill: parent
-            onClicked: {} // keep the dialog open
-        }
+        anchors.fill: parent
 
         ColumnLayout {
             anchors.fill: parent

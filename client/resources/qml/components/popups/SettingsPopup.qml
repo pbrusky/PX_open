@@ -1,16 +1,35 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
+import QtQuick.Window 2.15
 import QtCore
 import PxOpen 1.0
 
-Item {
+ApplicationWindow {
     id: settingsPopup
     objectName: "SettingsPopup"
 
+    width: 600
+    height: 500
+    title: "Settings"
+    color: NxStyle.surfaceAlt
+
     property var mainWindow
     property var logServiceObj: (typeof logService !== "undefined") ? logService : null
+    property bool _closing: false
     signal closeRequested()
+
+    x: mainWindow ? mainWindow.x + (mainWindow.width - width) / 2 : Screen.width / 2 - width / 2
+    y: mainWindow ? mainWindow.y + (mainWindow.height - height) / 2 : Screen.height / 2 - height / 2
+
+    function handleClosing() {
+        if (_closing)
+            return
+        _closing = true
+        closeRequested()
+    }
+
+    onClosing: handleClosing()
 
     Component.onCompleted: { if (logServiceObj) logServiceObj.refreshLogSize() }
 
@@ -20,9 +39,6 @@ Item {
         running: settingsTabs.currentIndex === 1 && logServiceObj !== null
         onTriggered: { if (logServiceObj) logServiceObj.refreshLogSize() }
     }
-
-    anchors.fill: parent
-    z: 999999
 
     Settings {
         id: appSettings
@@ -100,34 +116,9 @@ Item {
         }
     }
 
-    // Dim the rest of the window, like AboutPopup.
-    Rectangle {
-        anchors.fill: parent
-        color: "#000000AA"
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: settingsPopup.closeRequested()
-        }
-    }
-
-    Rectangle {
+    Item {
         id: container
-        width: Math.min(600, settingsPopup.mainWindow ? settingsPopup.mainWindow.width - 40 : 600)
-        height: 500
-        radius: 8
-        color: NxStyle.surfaceAlt
-        border.color: NxStyle.borderStrong
-        border.width: 1
-        anchors.centerIn: parent
-
-        // Absorb clicks on non-interactive parts of the dialog. Without this
-        // shield, clicks on labels, gaps, or the dialog background fall through
-        // to the dimming MouseArea behind it and close the dialog.
-        MouseArea {
-            anchors.fill: parent
-            onClicked: {} // keep the dialog open
-        }
+        anchors.fill: parent
 
         ColumnLayout {
             anchors.fill: parent

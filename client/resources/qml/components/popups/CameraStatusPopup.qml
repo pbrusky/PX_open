@@ -1,22 +1,38 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
+import QtQuick.Window 2.15
 import PxOpen 1.0
 
-Item {
+ApplicationWindow {
     id: statusPopup
     objectName: "CameraStatusPopup"
+
+    width: 560
+    height: 520
+    title: "Camera Status"
+    color: "#111111"
 
     property var mainWindow
     property var frigateRef
     property var cameraList: []
     property var statusModel: []
     property var onlineState: ({})
+    property bool _closing: false
 
     signal closeRequested()
 
-    anchors.fill: parent
-    z: 999999
+    x: mainWindow ? mainWindow.x + (mainWindow.width - width) / 2 : Screen.width / 2 - width / 2
+    y: mainWindow ? mainWindow.y + (mainWindow.height - height) / 2 : Screen.height / 2 - height / 2
+
+    function handleClosing() {
+        if (_closing)
+            return
+        _closing = true
+        closeRequested()
+    }
+
+    onClosing: handleClosing()
 
     readonly property color labelColor: "#AAAAAA"
     readonly property color valueColor: "#FFFFFF"
@@ -105,23 +121,9 @@ Item {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: "#000000AA"
-    }
-
-    Rectangle {
+    Item {
         id: container
-        width: Math.min(560, mainWindow ? mainWindow.width - 40 : 560)
-        height: Math.min(520, mainWindow ? mainWindow.height - 80 : 520)
-        radius: 12
-        color: "#111111"
-        border.color: "#333333"
-        border.width: 1
-        clip: true
-
-        x: mainWindow ? (mainWindow.width - width) / 2 : 0
-        y: mainWindow ? Math.max(10, (mainWindow.height - height) / 2) : 0
+        anchors.fill: parent
 
         ColumnLayout {
             anchors.fill: parent
