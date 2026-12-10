@@ -44,6 +44,9 @@ ApplicationWindow {
         id: appSettings
         category: "general"
         property bool restoreLastFullscreen: false
+        property bool eventNotificationsEnabled: false
+        property real eventNotificationMinScore: 0.5
+        property string eventNotificationLabel: ""
     }
 
     component CheckRow: RowLayout {
@@ -183,6 +186,43 @@ ApplicationWindow {
                             checked: appSettings.restoreLastFullscreen
                             label: "Open last view in fullscreen on startup (Kiosk Mode)"
                             onToggled: appSettings.restoreLastFullscreen = !appSettings.restoreLastFullscreen
+                        }
+
+                        CheckRow {
+                            checked: appSettings.eventNotificationsEnabled
+                            label: "Event notifications"
+                            description: "Show a desktop popup for new Frigate events."
+                            onToggled: appSettings.eventNotificationsEnabled = !appSettings.eventNotificationsEnabled
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                text: "Label filter"
+                                color: NxStyle.text
+                                font.pixelSize: 13
+                            }
+                            TextField {
+                                Layout.fillWidth: true
+                                placeholderText: "Any label (e.g. person)"
+                                text: appSettings.eventNotificationLabel
+                                onTextChanged: appSettings.eventNotificationLabel = text
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                text: "Min score"
+                                color: NxStyle.text
+                                font.pixelSize: 13
+                            }
+                            SpinBox {
+                                from: 0
+                                to: 100
+                                value: Math.round(appSettings.eventNotificationMinScore * 100)
+                                onValueChanged: appSettings.eventNotificationMinScore = value / 100
+                            }
                         }
 
                         Item { Layout.fillHeight: true }

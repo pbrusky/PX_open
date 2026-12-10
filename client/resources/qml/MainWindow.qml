@@ -261,6 +261,12 @@ ApplicationWindow {
         visible: !topbar.isStartupPage && !mainWindow.cameraFullscreenActive
     }
 
+    EventNotifications {
+        id: eventNotifications
+        frigateRef: mainWindow.frigateRef
+        mainWindow: mainWindow
+    }
+
     EventList {
         id: eventsPanel; objectName: "EventList"; frigateRef: mainWindow.frigateRef; mainWindow: mainWindow; selectedCameraId: mainWindow.selectedCameraId
         property bool collapsed: true

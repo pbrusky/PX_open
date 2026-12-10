@@ -9,6 +9,7 @@
         <file>resources/qml/MainWindow.qml</file>
         <file>resources/qml/MainWindowConnections.qml</file>
         <file>resources/qml/EventList.qml</file>
+        <file>resources/qml/components/EventNotifications.qml</file>
         <file>resources/qml/ShortcutManager.qml</file>
         <file>resources/qml/ShortcutBindings.qml</file>
 
