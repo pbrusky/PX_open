@@ -12,12 +12,15 @@ Item {
     property string serverKey: ""
     property string legacyServerKey: ""
     property string selectedCameraId: ""
+    property var layoutList: []
+    property string selectedLayoutName: ""
 
     signal cameraSelected(string cameraId)
     signal cameraFullscreenRequested(string cameraName)
     signal requestRemoveCamera(string cameraId)
     signal navigate(string page)
     signal cameraDropped(real x, real y, string cameraName)
+    signal saveLayoutRequested()
 
     readonly property var nx: NxStyle
 
@@ -449,6 +452,21 @@ Item {
             for (var i = 0; i < cams.length; i++)
                 rows.push(cameraRow(cams[i], "all", ""))
         }
+        // Layouts live in the same tree, like NX Witness.
+        var layouts = layoutList || []
+        rows.push(headerRow("layouts", "Layouts", layouts.length))
+        if (expanded.layouts !== false) {
+            for (var li = 0; li < layouts.length; ++li) {
+                rows.push({
+                    kind: "layout",
+                    name: layouts[li].name || "",
+                    selected: layouts[li].name === selectedLayoutName
+                })
+            }
+        }
+        if (layouts.length === 0 && expanded.layouts !== false)
+            rows.push({ kind: "layoutEmpty", text: "No layouts" })
+
         if (cams.length === 0)
             rows.push({ kind: "empty", text: "No cameras" })
 
@@ -480,6 +498,8 @@ Item {
     onServerKeyChanged: loadState()
     onLegacyServerKeyChanged: loadState()
     onCameraListChanged: rebuild()
+    onLayoutListChanged: rebuild()
+    onSelectedLayoutNameChanged: rebuild()
     onSelectedCameraIdChanged: { }
 
     // ------------------------------------------------------------------
@@ -506,21 +526,39 @@ Item {
                 font.pixelSize: 14
                 font.bold: true
             }
-            Text {
+            Row {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                text: "+ group"
-                color: newGroupArea.containsMouse ? nx.accentHover : nx.textMuted
-                font.pixelSize: 14
-                MouseArea {
-                    id: newGroupArea
-                    anchors.fill: parent
-                    anchors.margins: -4
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        groupPopup.targetGroup = ""
-                        groupPopup.open()
+                spacing: 12
+
+                Text {
+                    text: "+ layout"
+                    color: newLayoutArea.containsMouse ? nx.accentHover : nx.textMuted
+                    font.pixelSize: 14
+                    MouseArea {
+                        id: newLayoutArea
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: tree.saveLayoutRequested()
+                    }
+                }
+
+                Text {
+                    text: "+ group"
+                    color: newGroupArea.containsMouse ? nx.accentHover : nx.textMuted
+                    font.pixelSize: 14
+                    MouseArea {
+                        id: newGroupArea
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            groupPopup.targetGroup = ""
+                            groupPopup.open()
+                        }
                     }
                 }
             }
@@ -552,7 +590,9 @@ Item {
                 property string decodeMode: tree.decodeState[camKey] || ""
                 property bool isHeader: modelData.kind === "header"
                 property bool isEmpty: modelData.kind === "empty"
-                height: isHeader ? 34 : (isEmpty ? 34 : 44)
+                property bool isLayout: modelData.kind === "layout"
+                property bool isLayoutEmpty: modelData.kind === "layoutEmpty"
+                height: isHeader ? 34 : ((isEmpty || isLayoutEmpty || isLayout) ? 34 : 44)
 
                 // ---- Section header ----
                 Rectangle {
@@ -620,7 +660,7 @@ Item {
 
                 // ---- Camera row ----
                 Rectangle {
-                    visible: !row.isHeader && !row.isEmpty
+                    visible: !row.isHeader && !row.isEmpty && !row.isLayout && !row.isLayoutEmpty
                     anchors.fill: parent
                     radius: 4
                     color: (modelData.id === tree.selectedCameraId)
@@ -780,9 +820,63 @@ Item {
                     }
                 }
 
+                // ---- Layout row ----
+                Rectangle {
+                    visible: row.isLayout
+                    anchors.fill: parent
+                    radius: 4
+                    color: modelData.selected ? nx.selected
+                           : (layoutRowHover.hovered ? nx.surfaceHover : "transparent")
+
+                    Image {
+                        id: layoutIcon
+                        anchors.left: parent.left
+                        anchors.leftMargin: 32
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 16
+                        height: 16
+                        source: "qrc:/app/assets/icons/nx/fullscreen.svg"
+                        fillMode: Image.PreserveAspectFit
+                        opacity: 0.8
+                    }
+
+                    Text {
+                        anchors.left: layoutIcon.right
+                        anchors.leftMargin: 10
+                        anchors.right: parent.right
+                        anchors.rightMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: modelData.name || ""
+                        color: nx.text
+                        font.pixelSize: 14
+                        elide: Text.ElideRight
+                    }
+
+                    HoverHandler { id: layoutRowHover }
+
+                    TapHandler {
+                        acceptedButtons: Qt.LeftButton
+                        onTapped: tree.navigate("loadLayout:" + modelData.name)
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.RightButton
+                        z: 10
+                        onClicked: function(mouse) {
+                            layoutMenu.layoutName = modelData.name
+                            var p = row.mapToItem(tree, mouse.x, mouse.y)
+                            layoutMenu.x = Math.max(0, Math.min(p.x, tree.width - layoutMenu.width))
+                            layoutMenu.y = Math.max(0, Math.min(p.y + row.height,
+                                                                 tree.height - layoutMenu.height))
+                            layoutMenu.open()
+                        }
+                    }
+                }
+
                 // ---- Empty state ----
                 Text {
-                    visible: row.isEmpty
+                    visible: row.isEmpty || row.isLayoutEmpty
                     anchors.centerIn: parent
                     text: modelData.text || ""
                     color: nx.textMuted
@@ -972,6 +1066,48 @@ Item {
                 MenuRow {
                     text: modelData
                     onClicked: { unassignMenu.close(); removeFromGroup(unassignMenu.cameraId, modelData) }
+                }
+            }
+        }
+    }
+
+    // Layout right-click menu
+    Popup {
+        id: layoutMenu
+        property string layoutName: ""
+        width: 240
+        height: layoutMenuCol.height + 20
+        padding: 10
+        background: Rectangle {
+            color: "#2A2A2A"
+            border.color: "#444444"
+            border.width: 1
+            radius: 6
+        }
+
+        Column {
+            id: layoutMenuCol
+            spacing: 4
+
+            MenuRow {
+                text: "Load"
+                onClicked: {
+                    layoutMenu.close()
+                    tree.navigate("loadLayout:" + layoutMenu.layoutName)
+                }
+            }
+            MenuRow {
+                text: "Overwrite with current grid"
+                onClicked: {
+                    layoutMenu.close()
+                    tree.navigate("saveLayoutAs:" + layoutMenu.layoutName)
+                }
+            }
+            MenuRow {
+                text: "Delete"
+                onClicked: {
+                    layoutMenu.close()
+                    tree.navigate("deleteLayout:" + layoutMenu.layoutName)
                 }
             }
         }
