@@ -425,6 +425,70 @@ Item {
         onTriggered: fullscreenTopBar.snapshotStatus = ""
     }
 
+    // Camera info panel — anchored to the lower-left of the fullscreen view,
+    // just above the timeline. Kept here (not in FullscreenTopBar) so it can
+    // anchor to the camera window.
+    Rectangle {
+        anchors.bottom: timelineLoader.top
+        anchors.bottomMargin: 12
+        anchors.left: parent.left
+        anchors.leftMargin: 12
+        width: 140
+        height: infoCol.implicitHeight + 16
+        radius: 6
+        color: "#FC000000"
+        border.color: "#777777"
+        border.width: 1
+        z: 90
+        visible: fullscreenTopBar.infoVisible
+
+        Column {
+            id: infoCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 8
+            spacing: 5
+
+            Text { text: fullscreenTopBar.cameraName; color: "white"; font.pixelSize: 14; font.bold: true }
+            Rectangle { width: parent.width; height: 1; color: "#555555" }
+
+            Row {
+                width: parent.width
+                Text { width: 54; text: "Codec"; color: "#9AA0A6"; font.pixelSize: 10 }
+                Text { width: parent.width - 54; text: fullscreenTopBar.codecText !== "" ? fullscreenTopBar.codecText : "—"; color: "white"; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
+            }
+            Row {
+                width: parent.width
+                Text { width: 54; text: "Decoding"; color: "#9AA0A6"; font.pixelSize: 10 }
+                Text {
+                    width: parent.width - 54
+                    text: fullscreenTopBar.decodeText
+                    color: fullscreenTopBar.decodeText === "Software" ? "#FFB74D"
+                          : fullscreenTopBar.decodeText !== "—" ? "#81C784" : "#AAAAAA"
+                    font.pixelSize: 11
+                    font.bold: true
+                    elide: Text.ElideRight
+                }
+            }
+            Row {
+                width: parent.width
+                Text { width: 54; text: "Resolution"; color: "#9AA0A6"; font.pixelSize: 10 }
+                Text { width: parent.width - 54; text: fullscreenTopBar.resolutionText !== "" ? fullscreenTopBar.resolutionText : "—"; color: "white"; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
+            }
+            Row {
+                width: parent.width
+                Text { width: 54; text: "FPS"; color: "#9AA0A6"; font.pixelSize: 10 }
+                Text { width: parent.width - 54; text: fullscreenTopBar.fpsValue > 0 ? fullscreenTopBar.fpsValue.toFixed(1) : "—"; color: "white"; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
+            }
+            Row {
+                width: parent.width
+                Text { width: 54; text: "Bitrate"; color: "#9AA0A6"; font.pixelSize: 10 }
+                Text { width: parent.width - 54; text: fullscreenTopBar.bitrateValue > 0 ? (fullscreenTopBar.bitrateValue + " kbps") : "—"; color: "white"; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
+            }
+        }
+    }
+
     Loader {
         id: timelineLoader
         anchors.left: parent.left

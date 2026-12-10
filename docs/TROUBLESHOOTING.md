@@ -10,6 +10,17 @@ window has its own title bar and Close button; the title-bar X works too.
 
 ---
 
+## Event notifications
+
+**No notification popups appear.**
+
+- Notifications are off by default — enable **Settings → General → Event notifications**.
+- Check the label filter and minimum score; both must match for a popup to show.
+- Only events received after the client starts are shown, and each event ID appears once.
+- Popups are frameless windows at the bottom-right of the desktop; check that corner, and that another always-on-top window isn't covering them.
+
+---
+
 ## Discovery
 
 **No servers appear in the discovery list.**

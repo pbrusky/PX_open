@@ -27,8 +27,12 @@
 
 **UI**
 - All dialogs now open as standalone windows with title bars: About, Settings, Camera Health, Add/Edit Camera, Config Editor, ONVIF Discovery, Keyboard Shortcuts, Remove Camera, and the Frigate restarting notice.
-- Removed the non-working camera search; rebalanced the sidebar with lower Layouts and more camera space.
-- Bigger menus and caret-driven server menu; compact info panels in grid and fullscreen with clearer text.
+- Saved layouts moved into the camera tree as a collapsible Layouts node (load, overwrite, delete, save-as); the separate sidebar layout list was removed.
+- Camera snapshots: grid tiles briefly start the camera's main stream to save a JPG; fullscreen saves the visible main stream or the current playback frame.
+- Optional event notifications with label/score filters and click-to-jump into the fullscreen timeline.
+- The compact camera info panel opens at the lower-left of the view with a 140 px box and nearly solid black background; the calendar week starts on Sunday.
+- Removed the non-working camera search; rebalanced the sidebar so cameras get more room.
+- Bigger menus and caret-driven server menu.
 - Codec names display **H.265/HEVC** instead of `hevc`.
 
 **Server module**

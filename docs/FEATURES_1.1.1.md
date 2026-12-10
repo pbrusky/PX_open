@@ -47,6 +47,16 @@ In fullscreen, the top bar has the same camera button. It saves the visible
 main stream while live, or the current recorded frame during playback, and
 shows "Saved" / "Save failed" in the top bar.
 
+## Event notifications
+
+When enabled in Settings → General, PX Open polls Frigate for new events every
+30 seconds and shows a small frameless window in the bottom-right corner of the
+desktop. Each notification displays the camera, detected label, confidence, and
+time for about 6 seconds; multiple events are queued. Clicking a notification
+jumps fullscreen to that camera at the event timestamp, and × dismisses it.
+Notifications can be filtered by label and by minimum confidence score. Only
+events newer than startup are shown, and each event ID is shown once.
+
 ## Standalone dialog windows
 
 All dialogs now open as separate desktop windows with a normal title bar,
@@ -63,7 +73,9 @@ Settings → Logging has a master switch and categories: Hardware decoding, Stre
 
 ## UI and camera list
 
-- The compact camera info panel (`i` button) is shared by grid and fullscreen, with brighter outlined text.
+- The compact camera info panel (`i` button) is shared by grid and fullscreen: it opens at the lower-left of the view (above the timeline in fullscreen), uses a nearly solid black background, and shows label/value rows in a 140 px box.
+- Saved layouts now live inside the camera tree as a collapsible **Layouts** node, with left-click to load and right-click for Load / Overwrite / Delete. `+ layout` in the tree header opens Save layout as…
+- The timeline calendar week starts on Sunday.
 - Menus are larger; the server menu opens from a caret; camera, group, and layout names are bigger.
 - Removed the non-working camera search field and rebalanced the sidebar so cameras get more room.
 - Codec names show friendly labels such as **H.265/HEVC**.
