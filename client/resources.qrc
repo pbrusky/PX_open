@@ -51,6 +51,8 @@
         <file>resources/qml/components/popups/CameraHealthPopup.qml</file>
         <file>resources/qml/components/popups/SettingsPopup.qml</file>
         <file>resources/qml/components/popups/ConfigEditorPopup.qml</file>
+        <file>resources/qml/components/popups/ConfigEditorTab.qml</file>
+        <file>resources/qml/components/popups/UsersTab.qml</file>
         <file>resources/qml/components/popups/ShortcutHelpPopup.qml</file>
 
         <!-- NEW Timeline Components -->

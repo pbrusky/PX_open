@@ -26,7 +26,8 @@
 - Removed unused Qt/source directories, D3D texture path, duplicate discovery code, old playback worker, and unused renderer files.
 
 **UI**
-- All dialogs now open as standalone windows with title bars: About, Settings, Camera Health, Add/Edit Camera, Config Editor, ONVIF Discovery, Keyboard Shortcuts, Remove Camera, and the Frigate restarting notice.
+- All dialogs now open as standalone windows with title bars: About, Settings, Camera Health, Configuration (Frigate config / go2rtc / Users), Add/Edit Camera, ONVIF Discovery, Keyboard Shortcuts, Remove Camera, and the Frigate restarting notice.
+- The Configuration window gained a Users tab: list, add, and delete Frigate users via `/api/users` (internal unauthenticated port only).
 - Saved layouts moved into the camera tree as a collapsible Layouts node (load, overwrite, delete, save-as); the separate sidebar layout list was removed.
 - Camera snapshots: grid tiles briefly start the camera's main stream to save a JPG; fullscreen saves the visible main stream or the current playback frame.
 - Optional event notifications with label/score filters and click-to-jump into the fullscreen timeline.

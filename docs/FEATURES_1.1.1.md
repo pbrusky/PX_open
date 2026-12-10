@@ -35,6 +35,21 @@ Clip export uses Frigate's own recording segment sizes (`segment_size`) to estim
 
 Right-click the server name (or use the caret) → **Camera Health** opens a window listing cameras with grid/fullscreen FPS, bitrate, decode device, last-frame age, and status (OK, Stalled, No stream, or Offline). It refreshes every 2 seconds.
 
+## Configuration window and users
+
+**Settings → Edit Frigate Config**, **Edit go2rtc Config**, and the new
+**Users** item in the server menu open the same Configuration window with three
+tabs: **Frigate config**, **go2rtc config**, and **Users**. The config tabs keep
+the existing editor, validation, reload, save, and save-and-restart actions.
+
+The Users tab lists Frigate usernames and roles, with Add User (username,
+password of at least 12 characters, role `viewer` or `admin`) and Delete for
+non-admin accounts. It calls Frigate's `/api/users` endpoints with the CSRF
+header and works against the unauthenticated internal port (5000). If the
+client is connected to an auth-enabled port (8971), Frigate will refuse these
+requests and the status line reports the error — a JWT login flow is not
+implemented.
+
 ## Camera snapshots
 
 Each camera tile has a camera button in its top-right hover controls. Clicking

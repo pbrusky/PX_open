@@ -10,6 +10,19 @@ window has its own title bar and Close button; the title-bar X works too.
 
 ---
 
+## Users tab
+
+**User list or add/delete fails with 403 or an error message.**
+
+User management calls Frigate's `/api/users` endpoint without a JWT login. It
+works on Frigate's internal unauthenticated port (usually 5000). If PX Open is
+connected to the authenticated port (8971) with auth enabled, Frigate requires
+an admin token and will refuse the request. Connect via port 5000 on a trusted
+LAN, or manage users in Frigate's own UI. The built-in `admin` user cannot be
+deleted from the Users tab.
+
+---
+
 ## Event notifications
 
 **No notification popups appear.**

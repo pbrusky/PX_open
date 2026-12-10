@@ -105,6 +105,12 @@ public:
     Q_INVOKABLE void loadGo2rtcConfig();
     Q_INVOKABLE void saveGo2rtcConfig(const QString& content, bool restart = true);
 
+    // Frigate user management (unauthenticated/internal port 5000 has admin role).
+    Q_INVOKABLE void loadUsers();
+    Q_INVOKABLE void addUser(const QString& username, const QString& password,
+                             const QString& role);
+    Q_INVOKABLE void deleteUser(const QString& username);
+
     /** Download Frigate clip.mp4 for [startSec, endSec] to savePath on disk. */
     Q_INVOKABLE void exportClip(const QString& cameraId, qint64 startSec, qint64 endSec,
                                 const QString& savePath, qint64 estimatedBytes = -1);
@@ -164,6 +170,9 @@ signals:
     void go2rtcConfigLoaded(bool ok, QString content, QString path, QString message);
     void go2rtcConfigSaved(bool ok, QString message);
 
+    void usersLoaded(const QVariantList& users);
+    void userOperationResult(bool ok, QString message);
+
     void exportProgress(qint64 received, qint64 total, qint64 estimated);
     void exportFinished(bool ok, QString message, QString path);
 
@@ -181,6 +190,7 @@ private:
     FrigateOnvif* m_onvif = nullptr;
 
     QNetworkAccessManager* m_exportNet = nullptr;
+    QNetworkAccessManager* m_usersNet = nullptr;
     QNetworkReply* m_exportReply = nullptr;
     QFile* m_exportFile = nullptr;
     QString m_exportPath;

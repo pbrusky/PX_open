@@ -70,7 +70,7 @@ Item {
                     {
                         frigateRef: frigateRef,
                         popupManager: popupManager,
-                        configType: "frigate"
+                        initialTab: "frigate"
                     }
                 )
             }
@@ -84,7 +84,21 @@ Item {
                     {
                         frigateRef: frigateRef,
                         popupManager: popupManager,
-                        configType: "go2rtc"
+                        initialTab: "go2rtc"
+                    }
+                )
+            }
+            return true
+        }
+
+        if (page === "users") {
+            if (popupManager) {
+                popupManager.openPopup(
+                    "qrc:/app/resources/qml/components/popups/ConfigEditorPopup.qml",
+                    {
+                        frigateRef: frigateRef,
+                        popupManager: popupManager,
+                        initialTab: "users"
                     }
                 )
             }

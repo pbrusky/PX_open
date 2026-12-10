@@ -145,6 +145,10 @@ Item {
                         onClicked: { serverNameContextMenu.close(); sidebar.navigate("editGo2rtcConfig") }
                     }
                     MenuRow {
+                        text: "Users"
+                        onClicked: { serverNameContextMenu.close(); sidebar.navigate("users") }
+                    }
+                    MenuRow {
                         text: "Reload Cameras"
                         onClicked: { serverNameContextMenu.close(); sidebar.navigate("reloadCameras") }
                     }
