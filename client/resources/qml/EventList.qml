@@ -19,6 +19,12 @@ Item {
 
     property string filterLabel: ""
     property real filterMinScore: 0
+    property var serverLabels: []
+
+    Component.onCompleted: {
+        if (frigateRef && typeof frigateRef.loadLabels === "function")
+            frigateRef.loadLabels()
+    }
     // Match FrigateTimeline default window (faster first load)
     property int filterHours: 6
 
@@ -142,6 +148,9 @@ Item {
             if (lab.length)
                 map[lab] = true
         }
+        var labs = serverLabels || []
+        for (var s = 0; s < labs.length; s++)
+            map["" + labs[s]] = true
         var keys = Object.keys(map)
         keys.sort()
         return keys
@@ -203,6 +212,11 @@ Item {
         target: frigateRef
         ignoreUnknownSignals: true
         enabled: frigateRef !== null && frigateRef !== undefined
+
+        function onLabelsLoaded(labels) {
+            root.serverLabels = labels || []
+            root.rebuildLabelModel()
+        }
 
         function onEventsLoaded(cameraId, list) {
             var rows = list

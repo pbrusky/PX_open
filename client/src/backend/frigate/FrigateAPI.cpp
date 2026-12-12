@@ -675,6 +675,43 @@ void FrigateAPI::deleteUser(const QString& username)
     });
 }
 
+void FrigateAPI::loadLabels()
+{
+    if (m_server.isEmpty())
+        return;
+
+    QNetworkRequest req(QUrl(m_server + QStringLiteral("/api/labels")));
+    QNetworkReply* reply = m_usersNet->get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        const QByteArray data = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QNetworkReply::NetworkError err = reply->error();
+        reply->deleteLater();
+
+        if (err != QNetworkReply::NoError || status >= 400)
+            return;
+
+        const QJsonDocument doc = QJsonDocument::fromJson(data);
+        QStringList labels;
+        if (doc.isArray()) {
+            const QJsonArray arr = doc.array();
+            for (const QJsonValue& v : arr) {
+                const QString s = v.toString().trimmed();
+                if (!s.isEmpty() && !labels.contains(s, Qt::CaseInsensitive))
+                    labels.append(s);
+            }
+        }
+        labels.sort(Qt::CaseInsensitive);
+        m_labels = labels;
+        emit labelsLoaded(m_labels);
+    });
+}
+
+QStringList FrigateAPI::getLabels() const
+{
+    return m_labels;
+}
+
 void FrigateAPI::exportClip(const QString& cameraId, qint64 startSec, qint64 endSec,
                             const QString& savePath, qint64 estimatedBytes)
 {

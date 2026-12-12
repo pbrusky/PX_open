@@ -217,7 +217,7 @@ ApplicationWindow {
         isCameraPage: mainWindow.onServerView
         serverName: mainWindow.serverName
         onAboutRequested: popupManager.openPopup("qrc:/app/resources/qml/components/popups/AboutWindow.qml", { mainWindow: mainWindow, popupManager: popupManager })
-        onSettingsRequested: popupManager.openPopup("qrc:/app/resources/qml/components/popups/SettingsPopup.qml", { mainWindow: mainWindow })
+        onSettingsRequested: popupManager.openPopup("qrc:/app/resources/qml/components/popups/SettingsPopup.qml", { mainWindow: mainWindow, frigateRef: frigateRef })
         onDisconnectRequested: session.disconnectFromServer()
         onExitRequested: Qt.quit()
         onMinimizeRequested: {

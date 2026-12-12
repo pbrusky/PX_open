@@ -15,6 +15,8 @@ ApplicationWindow {
     color: NxStyle.surfaceAlt
 
     property var mainWindow
+    property var frigateRef
+    property var serverLabels: []
     property var logServiceObj: (typeof logService !== "undefined") ? logService : null
     property bool _closing: false
     signal closeRequested()
@@ -31,7 +33,17 @@ ApplicationWindow {
 
     onClosing: handleClosing()
 
-    Component.onCompleted: { if (logServiceObj) logServiceObj.refreshLogSize() }
+    Connections {
+        target: frigateRef
+        ignoreUnknownSignals: true
+        function onLabelsLoaded(labels) { serverLabels = labels || [] }
+    }
+
+    Component.onCompleted: {
+        if (logServiceObj) logServiceObj.refreshLogSize()
+        if (frigateRef && typeof frigateRef.loadLabels === "function")
+            frigateRef.loadLabels()
+    }
 
     Timer {
         interval: 2000
@@ -202,11 +214,27 @@ ApplicationWindow {
                                 color: NxStyle.text
                                 font.pixelSize: 13
                             }
-                            TextField {
+                            ComboBox {
+                                id: notificationLabelCombo
                                 Layout.fillWidth: true
-                                placeholderText: "Any label (e.g. person)"
-                                text: appSettings.eventNotificationLabel
-                                onTextChanged: appSettings.eventNotificationLabel = text
+                                editable: true
+                                model: ["Any label"].concat(serverLabels || [])
+                                Component.onCompleted: {
+                                    var saved = appSettings.eventNotificationLabel || ""
+                                    if (!saved) {
+                                        currentIndex = 0
+                                    } else {
+                                        var idx = find(saved)
+                                        if (idx >= 0)
+                                            currentIndex = idx
+                                        else
+                                            editText = saved
+                                    }
+                                }
+                                onCurrentTextChanged: {
+                                    appSettings.eventNotificationLabel =
+                                        (currentText === "Any label" ? "" : currentText)
+                                }
                             }
                         }
 

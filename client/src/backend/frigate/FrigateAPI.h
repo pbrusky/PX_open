@@ -111,6 +111,10 @@ public:
                              const QString& role);
     Q_INVOKABLE void deleteUser(const QString& username);
 
+    // Object classes reported by Frigate, used for event/notification filters.
+    Q_INVOKABLE void loadLabels();
+    Q_INVOKABLE QStringList getLabels() const;
+
     /** Download Frigate clip.mp4 for [startSec, endSec] to savePath on disk. */
     Q_INVOKABLE void exportClip(const QString& cameraId, qint64 startSec, qint64 endSec,
                                 const QString& savePath, qint64 estimatedBytes = -1);
@@ -172,6 +176,7 @@ signals:
 
     void usersLoaded(const QVariantList& users);
     void userOperationResult(bool ok, QString message);
+    void labelsLoaded(const QStringList& labels);
 
     void exportProgress(qint64 received, qint64 total, qint64 estimated);
     void exportFinished(bool ok, QString message, QString path);
@@ -191,6 +196,7 @@ private:
 
     QNetworkAccessManager* m_exportNet = nullptr;
     QNetworkAccessManager* m_usersNet = nullptr;
+    QStringList m_labels;
     QNetworkReply* m_exportReply = nullptr;
     QFile* m_exportFile = nullptr;
     QString m_exportPath;

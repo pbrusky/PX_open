@@ -69,7 +69,9 @@ When enabled in Settings → General, PX Open polls Frigate for new events every
 desktop. Each notification displays the camera, detected label, confidence, and
 time for about 6 seconds; multiple events are queued. Clicking a notification
 jumps fullscreen to that camera at the event timestamp, and × dismisses it.
-Notifications can be filtered by label and by minimum confidence score. Only
+Label choices come from Frigate's `/api/labels`, merged with labels found in
+loaded events; the notification filter is an editable dropdown, so custom
+labels still work. Notifications can also be filtered by minimum confidence score. Only
 events newer than startup are shown, and each event ID is shown once.
 
 ## Standalone dialog windows
