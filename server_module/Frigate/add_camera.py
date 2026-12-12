@@ -18,6 +18,7 @@ from config import (
     FRIGATE_CONTAINER_NAME,
     FRIGATE_SERVICE_NAME,
     GO2RTC_CONTAINER_NAME,
+    FRIGATE_VERSION,
 )
 from config_sync import sync_config
 
@@ -270,11 +271,23 @@ def upsert_go2rtc_streams(cam_id, main_url, sub_url):
     return save_yaml(GO2RTC_CONFIG_PATH, cfg)
 
 
+def _ensure_frigate_base(cfg):
+    """Add required top-level keys without overwriting an existing config."""
+    cfg.setdefault("mqtt", {"enabled": False})
+    cfg.setdefault("detectors", {"cpu1": {"type": "cpu"}})
+    cfg.setdefault("record", {"enabled": False})
+    cfg.setdefault("snapshots", {"enabled": False})
+    cfg.setdefault("cameras", {})
+    cfg.setdefault("version", str(FRIGATE_VERSION or "0.18.3"))
+    return cfg
+
+
 def upsert_frigate_camera(cam_id, main_url, sub_url, record=True):
     cfg, ok = load_yaml(FRIGATE_CONFIG_PATH)
     if not ok:
         print("[frigate] refuse to write — load failed")
         return False
+    cfg = _ensure_frigate_base(cfg)
 
     sub = as_str(sub_url)
     main = as_str(main_url)

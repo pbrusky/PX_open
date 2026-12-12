@@ -27,6 +27,16 @@ from edit_camera import edit_camera
 from remove_camera import remove_camera
 from config_file import get_frigate_config, save_frigate_config, get_go2rtc_config, save_go2rtc_config
 
+# The PyInstaller onefile may inherit a cp1252 console. Unicode log text
+# (arrows, dashes) otherwise raises UnicodeEncodeError and aborts startup when
+# stdout is redirected. Force UTF-8 output on both streams where supported.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 # Detect how Frigate sees /config at startup and persist it in config.json.
 # Fresh installs (config.json deleted) get the correct mode automatically.
 try:

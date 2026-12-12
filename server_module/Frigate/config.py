@@ -340,32 +340,31 @@ def platform_path_defaults() -> dict:
             "progress_file": str(APP_DIR / "onvif_progress.log"),
         }
 
+    home_frigate = home_dir_variants("frigate")
+
     candidates_config = [
         Path("/etc/frigate/config.yml"),
         Path("/config/config.yml"),
         Path("/opt/frigate/config/config.yml"),
-        Path.home() / "frigate" / "config" / "config.yml",
-    ]
+    ] + [d / "config" / "config.yml" for d in home_frigate]
     candidates_go2rtc = [
         Path("/etc/go2rtc/go2rtc.yaml"),
         Path("/opt/frigate/go2rtc.yaml"),
-        Path.home() / "frigate" / "go2rtc.yaml",
-        Path("/config/go2rtc.yaml"),
-    ]
+    ] + [d / "go2rtc.yaml" for d in home_frigate] + [Path("/config/go2rtc.yaml")]
     candidates_media = [
         Path("/media/frigate"),
         Path("/opt/frigate/media"),
-        Path.home() / "frigate" / "media",
-    ]
+    ] + [d / "media" for d in home_frigate]
     candidates_cache = [
         Path("/tmp/cache"),
         Path("/opt/frigate/cache"),
-        Path.home() / "frigate" / "cache",
-    ]
+    ] + [d / "cache" for d in home_frigate]
 
     def first_existing(paths, fallback: Path) -> str:
         for p in paths:
-            if p.exists():
+            # Docker creates a directory at the bind-mount source when it is
+            # missing; a directory is never a usable config file.
+            if p.exists() and not p.is_dir():
                 return str(p)
         return str(fallback)
 
@@ -387,9 +386,34 @@ def path_looks_foreign(path_str: str) -> bool:
     return len(s) >= 2 and s[1] == ":" and s[0].isalpha()
 
 
+def path_unusable(key: str, value) -> bool:
+    """True when a configured path is empty or the wrong type on disk."""
+    s = str(value or "").strip()
+    if not s:
+        return True
+    p = Path(s)
+    if key in ("frigate_config_path", "go2rtc_config_path", "progress_file"):
+        return p.exists() and p.is_dir()
+    return p.exists() and p.is_file()
+
+
 # ---------------------------------------------------------
 # BUILD DEFAULTS
 # ---------------------------------------------------------
+
+def home_dir_variants(name: str) -> list:
+    """Find directories in the home folder whose name matches, ignoring case."""
+    home = Path.home()
+    found = []
+    try:
+        for child in home.iterdir():
+            if child.is_dir() and child.name.lower() == name.lower():
+                found.append(child)
+    except Exception:
+        pass
+    found.append(home / name)
+    return found
+
 
 def build_defaults() -> dict:
     lan_ip = get_local_ip()
@@ -425,13 +449,18 @@ def build_defaults() -> dict:
         go2rtc_path = str(from_go2rtc)
     elif config:
         sibling = Path(config).parent / "go2rtc.yaml"
-        if sibling.exists():
+        if sibling.exists() and not sibling.is_dir():
             go2rtc_path = str(sibling)
             print(f"[CONFIG] go2rtc yaml sibling of Frigate config: {go2rtc_path}")
         else:
             print(f"[CONFIG] go2rtc path fallback default: {go2rtc_path}")
     else:
         print(f"[CONFIG] go2rtc path fallback default: {go2rtc_path}")
+
+    if Path(go2rtc_path).is_dir():
+        print(f"[CONFIG] WARNING: go2rtc path is a directory, not a file: {go2rtc_path}")
+        print("[CONFIG] Using default go2rtc.yaml path; fix the bind mount or config.json")
+        go2rtc_path = os_paths["go2rtc_config_path"]
 
     return {
         "http_port": int(os.getenv("HTTP_PORT", 8001)),
@@ -522,8 +551,8 @@ def load_user_config() -> dict:
         fixed = False
         for key in path_keys:
             val = str(merged.get(key, ""))
-            if path_looks_foreign(val):
-                print(f"[CONFIG] {key} looks wrong for {platform.system()} ({val}) — using default")
+            if path_looks_foreign(val) or path_unusable(key, val):
+                print(f"[CONFIG] {key} invalid for {platform.system()} ({val}) — using auto-detected path")
                 merged[key] = defaults[key]
                 fixed = True
 

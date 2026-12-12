@@ -37,6 +37,9 @@
 - Codec names display **H.265/HEVC** instead of `hevc`.
 
 **Server module**
+- UTF-8 stdio on startup prevents `UnicodeEncodeError` when output is redirected on a cp1252 console.
+- Camera adds now generate a valid Frigate config (including `mqtt: enabled: false`) without discarding existing top-level keys.
+- go2rtc path detection discovers the Frigate folder case-insensitively in the home directory, auto-repairs missing/invalid paths into `config.json`, and warns when the configured path is a directory.
 - Asynchronous ONVIF discovery with job IDs, progress polling, and a threaded HTTP server.
 - Version reporting driven by `client/version.txt`.
 - HTTP Basic auth support added for server login; credentials are cleared on disconnect. Frigate's built-in auth currently protects the web UI only, so API access remains open unless a reverse proxy is configured.
