@@ -83,7 +83,9 @@ Item {
                     camera: "" + (ev.camera || ""),
                     label: label,
                     score: score,
-                    startSec: sec
+                    startSec: sec,
+                    imageUrl: ("" + (ev.thumbnail || "")) !== ""
+                              ? ("" + ev.thumbnail) : ("" + (ev.snapshot || ""))
                 })
             }
             if (secMax(items) > lastSeenSec)
@@ -135,8 +137,8 @@ Item {
     ApplicationWindow {
         id: notificationWindow
         flags: Qt.Tool | Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint
-        width: 340
-        height: 92
+        width: 420
+        height: 100
         visible: false
         color: "transparent"
 
@@ -158,10 +160,26 @@ Item {
                 color: "#6A8AFF"
             }
 
+            Image {
+                id: eventImage
+                anchors.left: parent.left
+                anchors.leftMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                width: 96
+                height: 72
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                cache: false
+                source: notifier.current ? (notifier.current.imageUrl || "") : ""
+                visible: source.toString().length > 0 && status === Image.Ready
+            }
+
             ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 10
-                anchors.leftMargin: 16
+                anchors.left: eventImage.visible ? eventImage.right : parent.left
+                anchors.leftMargin: eventImage.visible ? 10 : 16
+                anchors.right: parent.right
+                anchors.rightMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
                 spacing: 2
 
                 Text {

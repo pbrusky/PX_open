@@ -131,6 +131,7 @@ Rectangle {
     property bool playbackPaused: false
     property real playbackSpeed: 1
     property real hoverTsMs: -1
+    property string hoverThumbnailSource: ""
     property real currentTimeMs: Date.now()
     property real playheadTsMs: 0
 
@@ -180,6 +181,31 @@ Rectangle {
         timeline.playbackSpeed = speed
         if (frigateRef && typeof frigateRef.setPlaybackSpeed === "function" && id !== "")
             frigateRef.setPlaybackSpeed(id, speed)
+    }
+
+    // Show the event image nearest the hovered time, like NX Witness.
+    function updateHoverThumbnail() {
+        if (!(hoverTsMs > 0) || !events || events.length === 0) {
+            hoverThumbnailSource = ""
+            return
+        }
+        var best = null
+        var bestDelta = Infinity
+        for (var i = 0; i < events.length; ++i) {
+            var ev = events[i]
+            var t = Number(ev.start || 0)
+            if (t > 100000000000)
+                t = t / 1000
+            var delta = Math.abs(t * 1000 - hoverTsMs)
+            if (delta < bestDelta) {
+                bestDelta = delta
+                best = ev
+            }
+        }
+        var url = (best && bestDelta <= 300000)
+                  ? ("" + (best.thumbnail || best.snapshot || "")) : ""
+        if (url !== hoverThumbnailSource)
+            hoverThumbnailSource = url
     }
 
     function updatePlayhead() {
@@ -1129,6 +1155,7 @@ Rectangle {
         onRefreshRequested: timeline.requestRecordingsRefresh()
         onHoverTimeChanged: function(tsMs) {
             timeline.hoverTsMs = tsMs
+            timeline.updateHoverThumbnail()
             cursorLine.visible = tsMs > 0
             if (tsMs > 0)
                 cursorLine.x = track.x + timeline.timestampToX(tsMs) - 1
@@ -1177,6 +1204,30 @@ Rectangle {
         opacity: 0.9
         visible: false
         z: 40
+    }
+
+    Rectangle {
+        id: hoverThumb
+        width: 160
+        height: 96
+        x: Math.max(4, Math.min(parent.width - width - 4,
+                                track.x + timestampToX(hoverTsMs) - width / 2))
+        y: track.y - height - 6
+        color: "#000000"
+        border.color: "#6A8AFF"
+        border.width: 1
+        radius: 4
+        visible: !collapsed && hoverTsMs > 0 && hoverThumbnailSource !== ""
+        z: 150
+
+        Image {
+            anchors.fill: parent
+            anchors.margins: 2
+            source: hoverThumbnailSource
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: false
+        }
     }
 
     TimelineCalendarPopup {
