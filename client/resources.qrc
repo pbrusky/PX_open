@@ -32,6 +32,7 @@
 
         <!-- Components -->
         <file>resources/qml/components/NxStyle.qml</file>
+        <file>resources/qml/components/LabelCheckBox.qml</file>
         <file>resources/qml/components/CameraTree.qml</file>
         <file>resources/qml/components/CameraGrid.qml</file>
         <file>resources/qml/components/CameraTile.qml</file>

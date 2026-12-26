@@ -30,6 +30,7 @@
 - The Configuration window gained a Users tab: list, add, and delete Frigate users via `/api/users` (internal unauthenticated port only).
 - Saved layouts moved into the camera tree as a collapsible Layouts node (load, overwrite, delete, save-as); the separate sidebar layout list was removed.
 - Camera snapshots: grid tiles briefly start the camera's main stream to save a JPG; fullscreen saves the visible main stream or the current playback frame.
+- Event panel **Object type** filter is now multi-select checkboxes (all labels selected by default) populated from Frigate's `/api/labels` and loaded events.
 - Optional event notifications with label/score filters and click-to-jump into the fullscreen timeline; label choices come from Frigate's `/api/labels` in both the event list and Settings.
 - The compact camera info panel opens at the lower-left of the view with a 140 px box and nearly solid black background; the calendar week starts on Sunday.
 - Removed the non-working camera search; rebalanced the sidebar so cameras get more room.

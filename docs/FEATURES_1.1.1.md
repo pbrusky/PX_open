@@ -62,6 +62,14 @@ In fullscreen, the top bar has the same camera button. It saves the visible
 main stream while live, or the current recorded frame during playback, and
 shows "Saved" / "Save failed" in the top bar.
 
+## Event panel object type filters
+
+The **Object type** filter in the event panel is now a wrapping list of
+checkboxes populated from Frigate's `/api/labels` and labels found in loaded
+events. All labels are selected by default (including labels discovered later);
+uncheck individual labels to hide those events, or click **All** to select
+everything again. Confidence and time-range chips remain unchanged.
+
 ## Event notifications
 
 When enabled in Settings → General, PX Open polls Frigate for new events every

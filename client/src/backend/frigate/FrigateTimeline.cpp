@@ -720,13 +720,19 @@ void FrigateTimeline::loadEventsRange(const QString& cameraId, qint64 afterSec, 
                     ev.insert(QStringLiteral("has_clip"),
                               o.value(QStringLiteral("has_clip")).toBool());
 
-                    if (!id.isEmpty() && !base.isEmpty()) {
+                    const bool hasSnapshot =
+                        o.value(QStringLiteral("has_snapshot")).toBool();
+                    const bool hasClip =
+                        o.value(QStringLiteral("has_clip")).toBool();
+                    if ((hasSnapshot || hasClip) && !id.isEmpty()
+                        && !base.isEmpty()) {
                         ev.insert(QStringLiteral("thumbnail"),
                                   base + QStringLiteral("/api/events/") + id
                                       + QStringLiteral("/thumbnail.jpg"));
-                        ev.insert(QStringLiteral("snapshot"),
-                                  base + QStringLiteral("/api/events/") + id
-                                      + QStringLiteral("/snapshot.jpg"));
+                        if (hasSnapshot)
+                            ev.insert(QStringLiteral("snapshot"),
+                                      base + QStringLiteral("/api/events/") + id
+                                          + QStringLiteral("/snapshot.jpg"));
                     }
 
                     events.append(ev);
