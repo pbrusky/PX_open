@@ -85,6 +85,8 @@ FrigateAPI::FrigateAPI(QObject* parent)
             this, &FrigateAPI::recordingsRefreshFinished);
     connect(m_timeline, &FrigateTimeline::eventsLoaded,
             this, &FrigateAPI::eventsLoaded);
+    connect(m_timeline, &FrigateTimeline::recentEventsLoaded,
+            this, &FrigateAPI::recentEventsLoaded);
     connect(m_timeline, &FrigateTimeline::motionActivityLoaded,
             this, &FrigateAPI::motionActivityLoaded);
     connect(m_timeline, &FrigateTimeline::recordingDaysLoaded,
@@ -321,6 +323,11 @@ void FrigateAPI::loadRecordingsForDay(const QString& cameraId, qint64 afterSec, 
 void FrigateAPI::loadEventsRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec)
 {
     m_timeline->loadEventsRange(cameraId, afterSec, beforeSec);
+}
+
+void FrigateAPI::pollRecentEvents(qint64 afterSec, qint64 beforeSec)
+{
+    m_timeline->pollRecentEvents(afterSec, beforeSec);
 }
 
 void FrigateAPI::loadMotionActivityRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec)
@@ -675,10 +682,15 @@ void FrigateAPI::deleteUser(const QString& username)
     });
 }
 
-void FrigateAPI::loadLabels()
+void FrigateAPI::loadLabels(bool force)
 {
     if (m_server.isEmpty())
         return;
+
+    if (!force && !m_labels.isEmpty()) {
+        emit labelsLoaded(m_labels);
+        return;
+    }
 
     QNetworkRequest req(QUrl(m_server + QStringLiteral("/api/labels")));
     QNetworkReply* reply = m_usersNet->get(req);

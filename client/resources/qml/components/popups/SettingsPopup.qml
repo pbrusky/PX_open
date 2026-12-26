@@ -19,7 +19,25 @@ ApplicationWindow {
     property var serverLabels: []
     property var logServiceObj: (typeof logService !== "undefined") ? logService : null
     property bool _closing: false
+    property bool _restoringLabel: false
     signal closeRequested()
+
+    function restoreNotificationLabel() {
+        var saved = appSettings.eventNotificationLabel || ""
+        _restoringLabel = true
+        if (!saved) {
+            notificationLabelCombo.currentIndex = 0
+        } else {
+            var idx = notificationLabelCombo.find(saved)
+            if (idx >= 0)
+                notificationLabelCombo.currentIndex = idx
+            else {
+                notificationLabelCombo.currentIndex = -1
+                notificationLabelCombo.editText = saved
+            }
+        }
+        _restoringLabel = false
+    }
 
     x: mainWindow ? mainWindow.x + (mainWindow.width - width) / 2 : Screen.width / 2 - width / 2
     y: mainWindow ? mainWindow.y + (mainWindow.height - height) / 2 : Screen.height / 2 - height / 2
@@ -36,11 +54,16 @@ ApplicationWindow {
     Connections {
         target: frigateRef
         ignoreUnknownSignals: true
-        function onLabelsLoaded(labels) { serverLabels = labels || [] }
+        function onLabelsLoaded(labels) {
+            _restoringLabel = true
+            serverLabels = labels || []
+            Qt.callLater(restoreNotificationLabel)
+        }
     }
 
     Component.onCompleted: {
         if (logServiceObj) logServiceObj.refreshLogSize()
+        restoreNotificationLabel()
         if (frigateRef && typeof frigateRef.loadLabels === "function")
             frigateRef.loadLabels()
     }
@@ -219,19 +242,9 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 editable: true
                                 model: ["Any label"].concat(serverLabels || [])
-                                Component.onCompleted: {
-                                    var saved = appSettings.eventNotificationLabel || ""
-                                    if (!saved) {
-                                        currentIndex = 0
-                                    } else {
-                                        var idx = find(saved)
-                                        if (idx >= 0)
-                                            currentIndex = idx
-                                        else
-                                            editText = saved
-                                    }
-                                }
                                 onCurrentTextChanged: {
+                                    if (settingsPopup._restoringLabel)
+                                        return
                                     appSettings.eventNotificationLabel =
                                         (currentText === "Any label" ? "" : currentText)
                                 }

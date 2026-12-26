@@ -78,6 +78,7 @@ public:
                                          bool dayRange = false);
     Q_INVOKABLE void loadRecordingsForDay(const QString& cameraId, qint64 afterSec, qint64 beforeSec);
     Q_INVOKABLE void loadEventsRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec);
+    Q_INVOKABLE void pollRecentEvents(qint64 afterSec, qint64 beforeSec);
     Q_INVOKABLE void loadMotionActivityRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec);
 
     Q_INVOKABLE void loadRecordingDays(const QString& cameraId);
@@ -112,7 +113,7 @@ public:
     Q_INVOKABLE void deleteUser(const QString& username);
 
     // Object classes reported by Frigate, used for event/notification filters.
-    Q_INVOKABLE void loadLabels();
+    Q_INVOKABLE void loadLabels(bool force = false);
     Q_INVOKABLE QStringList getLabels() const;
 
     /** Download Frigate clip.mp4 for [startSec, endSec] to savePath on disk. */
@@ -152,6 +153,7 @@ signals:
     void recordingsLoaded(const QString& cameraId, const QVariantList& segments);
     void recordingsRefreshFinished(const QString& cameraId);
     void eventsLoaded(const QString& cameraId, const QVariantList& events);
+    void recentEventsLoaded(const QVariantList& events);
     void motionActivityLoaded(const QString& cameraId, const QVariantList& points);
     void recordingDaysLoaded(const QString& cameraId, const QStringList& days);
 

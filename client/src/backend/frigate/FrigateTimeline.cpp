@@ -22,6 +22,8 @@ namespace {
 // Soft-refresh window. Disk is always used for instant paint after restart;
 // network still runs when this expires (or when forced).
 constexpr qint64 kCacheTtlMs = 30 * 60 * 1000; // 30 minutes
+constexpr int kEventPageLimit = 100;
+constexpr int kMaxEventPages = 20;
 
 QVariantList mergeTouchingOnly(QVariantList blocks, double gapTol = 120.0)
 {
@@ -333,6 +335,15 @@ void saveStringListToDisk(const QString& server, const QString& kind, const QStr
     writeCacheFile(cacheFilePath(server, kind, key), payload);
 }
 
+QString eventsWindowKey(const QString& cameraId, qint64 afterSec, qint64 beforeSec)
+{
+    const QString base = cameraId.isEmpty() ? QStringLiteral("__all__") : cameraId;
+    return QStringLiteral("%1_%2_%3")
+        .arg(base)
+        .arg(afterSec / 3600)
+        .arg(beforeSec / 3600);
+}
+
 void removeCameraDiskFiles(const QString& server, const QString& cameraId)
 {
     if (server.isEmpty() || cameraId.isEmpty())
@@ -341,6 +352,83 @@ void removeCameraDiskFiles(const QString& server, const QString& cameraId)
     QFile::remove(cacheFilePath(server, QStringLiteral("days"), cameraId));
     QFile::remove(cacheFilePath(server, QStringLiteral("evt"), cameraId));
     QFile::remove(cacheFilePath(server, QStringLiteral("mot"), cameraId));
+
+    const QString dirPath = cacheRoot() + QLatin1Char('/') + serverKey(server);
+    QDir dir(dirPath);
+    const QString prefix = QStringLiteral("evt_") + sanitizeKey(cameraId)
+                         + QLatin1Char('_');
+    const QStringList files = dir.entryList(QStringList{prefix + QStringLiteral("*.json")},
+                                            QDir::Files);
+    for (const QString& name : files)
+        dir.remove(name);
+}
+
+QVariantList parseEventsJson(const QByteArray& data, const QString& server,
+                             const QString& cameraId)
+{
+    QVariantList events;
+    const QJsonDocument doc = QJsonDocument::fromJson(data);
+    if (!doc.isArray())
+        return events;
+
+    QString base = server;
+    while (base.endsWith(QLatin1Char('/')))
+        base.chop(1);
+
+    for (const QJsonValue& v : doc.array()) {
+        const QJsonObject o = v.toObject();
+        const QString cam = o.value(QStringLiteral("camera")).toString();
+        if (!cameraId.isEmpty() && !cam.isEmpty() && cam != cameraId)
+            continue;
+
+        double start = o.value(QStringLiteral("start_time")).toDouble();
+        double end   = o.value(QStringLiteral("end_time")).toDouble();
+        if (end <= 0.0)
+            end = start;
+
+        const QString id = o.value(QStringLiteral("id")).toString();
+        const QString label = o.value(QStringLiteral("label")).toString();
+
+        double score = o.value(QStringLiteral("score")).toDouble();
+        if (score <= 0.0) {
+            const QJsonObject dataObj = o.value(QStringLiteral("data")).toObject();
+            score = dataObj.value(QStringLiteral("top_score")).toDouble();
+            if (score <= 0.0)
+                score = dataObj.value(QStringLiteral("score")).toDouble();
+        }
+
+        QVariantMap ev;
+        ev.insert(QStringLiteral("id"), id);
+        ev.insert(QStringLiteral("camera"), cam.isEmpty() ? cameraId : cam);
+        ev.insert(QStringLiteral("label"), label);
+        ev.insert(QStringLiteral("start"), start);
+        ev.insert(QStringLiteral("end"), end);
+        ev.insert(QStringLiteral("score"), score);
+        ev.insert(QStringLiteral("has_snapshot"),
+                  o.value(QStringLiteral("has_snapshot")).toBool());
+        ev.insert(QStringLiteral("has_clip"),
+                  o.value(QStringLiteral("has_clip")).toBool());
+
+        const bool hasSnapshot = o.value(QStringLiteral("has_snapshot")).toBool();
+        const bool hasClip = o.value(QStringLiteral("has_clip")).toBool();
+        if ((hasSnapshot || hasClip) && !id.isEmpty() && !base.isEmpty()) {
+            ev.insert(QStringLiteral("thumbnail"),
+                      base + QStringLiteral("/api/events/") + id
+                          + QStringLiteral("/thumbnail.jpg"));
+            if (hasSnapshot)
+                ev.insert(QStringLiteral("snapshot"),
+                          base + QStringLiteral("/api/events/") + id
+                              + QStringLiteral("/snapshot.jpg"));
+        }
+
+        events.append(ev);
+    }
+
+    std::sort(events.begin(), events.end(), [](const QVariant& a, const QVariant& b) {
+        return a.toMap().value(QStringLiteral("start")).toDouble()
+             > b.toMap().value(QStringLiteral("start")).toDouble();
+    });
+    return events;
 }
 
 } // namespace
@@ -620,135 +708,110 @@ void FrigateTimeline::loadRecordingDays(const QString& cameraId)
     });
 }
 
-void FrigateTimeline::loadEvents(const QString& cameraId)
+void FrigateTimeline::fetchEventsPage(
+    const QString& cameraId, qint64 afterSec, double beforeSec,
+    QVariantList accumulated, int pageCount,
+    const std::function<void(const QVariantList&)>& done)
 {
-    const QString key = cameraId.isEmpty() ? QStringLiteral("__all__") : cameraId;
-
-    if (m_eventsByCamera.contains(key)) {
-        emit eventsLoaded(cameraId, m_eventsByCamera.value(key));
-    } else {
-        QVariantList fromDisk;
-        if (loadListFromDisk(m_server, QStringLiteral("evt"), key, &fromDisk)) {
-            m_eventsByCamera[key] = fromDisk;
-            emit eventsLoaded(cameraId, fromDisk);
-        }
+    if (m_server.isEmpty() || pageCount >= kMaxEventPages) {
+        done(accumulated);
+        return;
     }
 
-    if (diskCacheFresh(m_server, QStringLiteral("evt"), key))
-        return;
+    QString base = m_server;
+    while (base.endsWith(QLatin1Char('/')))
+        base.chop(1);
 
+    QUrl url(base + QStringLiteral("/api/events"));
+    QUrlQuery query;
+    if (!cameraId.isEmpty())
+        query.addQueryItem(QStringLiteral("cameras"), cameraId);
+    query.addQueryItem(QStringLiteral("after"), QString::number(afterSec));
+    query.addQueryItem(QStringLiteral("before"), QString::number(beforeSec, 'f', 6));
+    query.addQueryItem(QStringLiteral("limit"), QString::number(kEventPageLimit));
+    query.addQueryItem(QStringLiteral("include_thumbnails"), QStringLiteral("0"));
+    url.setQuery(query);
+
+    QNetworkRequest req(url);
+    QNetworkReply* reply = m_net->get(req);
+    connect(reply, &QNetworkReply::finished, this,
+            [this, reply, cameraId, afterSec, beforeSec, accumulated, pageCount, done]() mutable {
+        const QByteArray data = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        reply->deleteLater();
+
+        const QVariantList page = (status < 400)
+            ? parseEventsJson(data, m_server, cameraId)
+            : QVariantList();
+        accumulated.append(page);
+
+        const int nextPageCount = pageCount + 1;
+        if (page.size() >= kEventPageLimit && nextPageCount < kMaxEventPages
+            && !page.isEmpty()) {
+            const double oldest = page.last().toMap().value(QStringLiteral("start")).toDouble();
+            const double nextBefore = oldest - 0.001;
+            if (nextBefore > static_cast<double>(afterSec)) {
+                fetchEventsPage(cameraId, afterSec, nextBefore, accumulated,
+                                nextPageCount, done);
+                return;
+            }
+        }
+        done(accumulated);
+    });
+}
+
+void FrigateTimeline::loadEvents(const QString& cameraId)
+{
     const qint64 nowSec = QDateTime::currentSecsSinceEpoch();
     loadEventsRange(cameraId, nowSec - 24 * 3600, nowSec);
 }
 
 void FrigateTimeline::loadEventsRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec)
 {
+    const QString windowKey = eventsWindowKey(cameraId, afterSec, beforeSec);
     if (m_server.isEmpty()) {
-        m_eventsByCamera[cameraId] = QVariantList();
+        const QString plainKey = cameraId.isEmpty() ? QStringLiteral("__all__") : cameraId;
+        m_eventsByCamera[plainKey] = QVariantList();
+        m_eventWindowCache[windowKey] = QVariantList();
         emit eventsLoaded(cameraId, QVariantList());
         return;
     }
 
-    const QString cacheKey = cameraId.isEmpty() ? QStringLiteral("__all__") : cameraId;
-    if (m_eventsByCamera.contains(cacheKey)) {
-        emit eventsLoaded(cameraId, m_eventsByCamera.value(cacheKey));
+    if (m_eventWindowCache.contains(windowKey)) {
+        emit eventsLoaded(cameraId, m_eventWindowCache.value(windowKey));
     } else {
         QVariantList fromDisk;
-        if (loadListFromDisk(m_server, QStringLiteral("evt"), cacheKey, &fromDisk)) {
-            m_eventsByCamera[cacheKey] = fromDisk;
+        if (loadListFromDisk(m_server, QStringLiteral("evt"), windowKey, &fromDisk)) {
+            m_eventWindowCache[windowKey] = fromDisk;
             emit eventsLoaded(cameraId, fromDisk);
         }
     }
 
-    QUrl url(QStringLiteral("%1/api/events").arg(m_server));
-    QUrlQuery query;
-    if (!cameraId.isEmpty())
-        query.addQueryItem(QStringLiteral("cameras"), cameraId);
-    query.addQueryItem(QStringLiteral("after"), QString::number(afterSec));
-    query.addQueryItem(QStringLiteral("before"), QString::number(beforeSec));
-    query.addQueryItem(QStringLiteral("limit"), QStringLiteral("100"));
-    query.addQueryItem(QStringLiteral("include_thumbnails"), QStringLiteral("0"));
-    url.setQuery(query);
+    if (diskCacheFresh(m_server, QStringLiteral("evt"), windowKey))
+        return;
 
-    QNetworkRequest req(url);
-    QNetworkReply* reply = m_net->get(req);
-
-    connect(reply, &QNetworkReply::finished, this, [this, reply, cameraId]() {
-        const QByteArray data = reply->readAll();
-        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        reply->deleteLater();
-
-        QVariantList events;
-        if (status < 400) {
-            const QJsonDocument doc = QJsonDocument::fromJson(data);
-            if (doc.isArray()) {
-                QString base = m_server;
-                while (base.endsWith(QLatin1Char('/')))
-                    base.chop(1);
-
-                for (const QJsonValue& v : doc.array()) {
-                    const QJsonObject o = v.toObject();
-                    const QString cam = o.value(QStringLiteral("camera")).toString();
-                    if (!cameraId.isEmpty() && !cam.isEmpty() && cam != cameraId)
-                        continue;
-
-                    double start = o.value(QStringLiteral("start_time")).toDouble();
-                    double end   = o.value(QStringLiteral("end_time")).toDouble();
-                    if (end <= 0.0)
-                        end = start;
-
-                    const QString id = o.value(QStringLiteral("id")).toString();
-                    const QString label = o.value(QStringLiteral("label")).toString();
-
-                    double score = o.value(QStringLiteral("score")).toDouble();
-                    if (score <= 0.0) {
-                        const QJsonObject dataObj = o.value(QStringLiteral("data")).toObject();
-                        score = dataObj.value(QStringLiteral("top_score")).toDouble();
-                        if (score <= 0.0)
-                            score = dataObj.value(QStringLiteral("score")).toDouble();
-                    }
-
-                    QVariantMap ev;
-                    ev.insert(QStringLiteral("id"), id);
-                    ev.insert(QStringLiteral("camera"), cam.isEmpty() ? cameraId : cam);
-                    ev.insert(QStringLiteral("label"), label);
-                    ev.insert(QStringLiteral("start"), start);
-                    ev.insert(QStringLiteral("end"), end);
-                    ev.insert(QStringLiteral("score"), score);
-                    ev.insert(QStringLiteral("has_snapshot"),
-                              o.value(QStringLiteral("has_snapshot")).toBool());
-                    ev.insert(QStringLiteral("has_clip"),
-                              o.value(QStringLiteral("has_clip")).toBool());
-
-                    const bool hasSnapshot =
-                        o.value(QStringLiteral("has_snapshot")).toBool();
-                    const bool hasClip =
-                        o.value(QStringLiteral("has_clip")).toBool();
-                    if ((hasSnapshot || hasClip) && !id.isEmpty()
-                        && !base.isEmpty()) {
-                        ev.insert(QStringLiteral("thumbnail"),
-                                  base + QStringLiteral("/api/events/") + id
-                                      + QStringLiteral("/thumbnail.jpg"));
-                        if (hasSnapshot)
-                            ev.insert(QStringLiteral("snapshot"),
-                                      base + QStringLiteral("/api/events/") + id
-                                          + QStringLiteral("/snapshot.jpg"));
-                    }
-
-                    events.append(ev);
-                }
-            }
-        }
-
-        std::sort(events.begin(), events.end(), [](const QVariant& a, const QVariant& b) {
-            return a.toMap().value(QStringLiteral("start")).toDouble()
-                 > b.toMap().value(QStringLiteral("start")).toDouble();
-        });
-
-        const QString key = cameraId.isEmpty() ? QStringLiteral("__all__") : cameraId;
-        m_eventsByCamera[key] = events;
-        saveListToDisk(m_server, QStringLiteral("evt"), key, events);
+    fetchEventsPage(cameraId, afterSec, static_cast<double>(beforeSec), {}, 0,
+                    [this, cameraId, windowKey](const QVariantList& events) {
+        const QString plainKey = cameraId.isEmpty() ? QStringLiteral("__all__") : cameraId;
+        m_eventsByCamera[plainKey] = events;
+        m_eventWindowCache[windowKey] = events;
+        saveListToDisk(m_server, QStringLiteral("evt"), windowKey, events);
         emit eventsLoaded(cameraId, events);
+    });
+}
+
+// Lightweight notification poll: never touches m_eventsByCamera or the disk
+// cache, so a short 60-second window cannot clobber the event panel's range.
+void FrigateTimeline::pollRecentEvents(qint64 afterSec, qint64 beforeSec)
+{
+    if (m_server.isEmpty()) {
+        emit recentEventsLoaded(QVariantList());
+        return;
+    }
+
+    fetchEventsPage(QString(), afterSec, static_cast<double>(beforeSec), {}, 0,
+                    [this](const QVariantList& events) {
+        emit recentEventsLoaded(events);
     });
 }
 
@@ -934,7 +997,15 @@ void FrigateTimeline::clearCamera(const QString& cameraId)
 {
     m_recordingsByCamera.remove(cameraId);
     m_recordingsRequestSerial.remove(cameraId);
-    m_eventsByCamera.remove(cameraId);
+    const QString eventKey = cameraId.isEmpty() ? QStringLiteral("__all__") : cameraId;
+    m_eventsByCamera.remove(eventKey);
+    const QString windowPrefix = eventKey + QLatin1Char('_');
+    for (auto it = m_eventWindowCache.begin(); it != m_eventWindowCache.end(); ) {
+        if (it.key().startsWith(windowPrefix))
+            it = m_eventWindowCache.erase(it);
+        else
+            ++it;
+    }
     m_motionByCamera.remove(cameraId);
     m_recordingDaysByCamera.remove(cameraId);
     removeCameraDiskFiles(m_server, cameraId);

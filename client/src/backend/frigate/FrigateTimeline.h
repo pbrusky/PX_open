@@ -7,6 +7,7 @@
 #include <QVariantList>
 #include <QHash>
 #include <QNetworkAccessManager>
+#include <functional>
 
 class FrigateTimeline : public QObject
 {
@@ -25,6 +26,7 @@ public:
     void loadRecordingsRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec,
                              bool dayRange = false);
     void loadEventsRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec);
+    void pollRecentEvents(qint64 afterSec, qint64 beforeSec);
     void loadMotionActivityRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec);
 
     void loadRecordingDays(const QString& cameraId);
@@ -42,10 +44,15 @@ signals:
     void recordingsLoaded(const QString& cameraId, const QVariantList& segments);
     void recordingsRefreshFinished(const QString& cameraId);
     void eventsLoaded(const QString& cameraId, const QVariantList& events);
+    void recentEventsLoaded(const QVariantList& events);
     void motionActivityLoaded(const QString& cameraId, const QVariantList& points);
     void recordingDaysLoaded(const QString& cameraId, const QStringList& days);
 
 private:
+    void fetchEventsPage(const QString& cameraId, qint64 afterSec, double beforeSec,
+                         QVariantList accumulated, int pageCount,
+                         const std::function<void(const QVariantList&)>& done);
+
     QString m_server;
     QString m_moduleServer;
     QNetworkAccessManager* m_net;
@@ -54,6 +61,7 @@ private:
     QHash<QString, quint64> m_recordingsRequestSerial;
     QHash<QString, bool> m_recordingsRequestActive;
     QHash<QString, QVariantList> m_eventsByCamera;
+    QHash<QString, QVariantList> m_eventWindowCache;
     QHash<QString, QVariantList> m_motionByCamera;
     QHash<QString, QStringList>  m_recordingDaysByCamera;
 };

@@ -132,6 +132,8 @@ Rectangle {
     property real playbackSpeed: 1
     property real hoverTsMs: -1
     property string hoverThumbnailSource: ""
+    property string hoverThumbnailEventId: ""
+    property var failedHoverThumbIds: ({})
     property real currentTimeMs: Date.now()
     property real playheadTsMs: 0
 
@@ -187,6 +189,7 @@ Rectangle {
     function updateHoverThumbnail() {
         if (!(hoverTsMs > 0) || !events || events.length === 0) {
             hoverThumbnailSource = ""
+            hoverThumbnailEventId = ""
             return
         }
         var best = null
@@ -202,8 +205,11 @@ Rectangle {
                 best = ev
             }
         }
-        var url = (best && bestDelta <= 300000)
+        var evId = best ? ("" + (best.id || "")) : ""
+        var url = (best && bestDelta <= 300000 && !timeline.failedHoverThumbIds[evId])
                   ? ("" + (best.thumbnail || best.snapshot || "")) : ""
+        if (evId !== hoverThumbnailEventId)
+            hoverThumbnailEventId = evId
         if (url !== hoverThumbnailSource)
             hoverThumbnailSource = url
     }
@@ -1218,15 +1224,28 @@ Rectangle {
         border.width: 1
         radius: 4
         visible: !collapsed && hoverTsMs > 0 && hoverThumbnailSource !== ""
+                 && hoverThumbImage.status === Image.Ready
         z: 150
 
         Image {
+            id: hoverThumbImage
             anchors.fill: parent
             anchors.margins: 2
             source: hoverThumbnailSource
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             cache: false
+            onStatusChanged: {
+                if (status === Image.Error && hoverThumbnailEventId.length) {
+                    var next = ({})
+                    var old = timeline.failedHoverThumbIds || ({})
+                    for (var k in old)
+                        next[k] = old[k]
+                    next[hoverThumbnailEventId] = true
+                    timeline.failedHoverThumbIds = next
+                    hoverThumbnailSource = ""
+                }
+            }
         }
     }
 

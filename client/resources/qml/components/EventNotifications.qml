@@ -14,6 +14,7 @@ Item {
     property var queue: []
     property var current: null
     property var seenIds: ({})
+    property var failedImages: ({})
     property real lastSeenSec: 0
 
     Settings {
@@ -29,7 +30,7 @@ Item {
     }
 
     function poll() {
-        if (!frigateRef || typeof frigateRef.loadEventsRange !== "function")
+        if (!frigateRef || typeof frigateRef.pollRecentEvents !== "function")
             return
         notifSettings.sync()
         if (!notifSettings.eventNotificationsEnabled)
@@ -37,7 +38,7 @@ Item {
         var nowSec = Math.floor(Date.now() / 1000)
         if (lastSeenSec <= 0)
             lastSeenSec = nowSec
-        frigateRef.loadEventsRange("", nowSec - 60, nowSec)
+        frigateRef.pollRecentEvents(nowSec - 60, nowSec)
     }
 
     Timer {
@@ -53,9 +54,7 @@ Item {
         target: frigateRef
         ignoreUnknownSignals: true
 
-        function onEventsLoaded(cameraId, list) {
-            if (cameraId !== "")
-                return
+        function onRecentEventsLoaded(list) {
             notifSettings.sync()
             if (!notifSettings.eventNotificationsEnabled)
                 return
@@ -84,8 +83,9 @@ Item {
                     label: label,
                     score: score,
                     startSec: sec,
-                    imageUrl: ("" + (ev.thumbnail || "")) !== ""
-                              ? ("" + ev.thumbnail) : ("" + (ev.snapshot || ""))
+                    imageUrl: notifier.failedImages[id] ? ""
+                             : (("" + (ev.thumbnail || "")) !== ""
+                                ? ("" + ev.thumbnail) : ("" + (ev.snapshot || "")))
                 })
             }
             if (secMax(items) > lastSeenSec)
@@ -172,6 +172,17 @@ Item {
                 cache: false
                 source: notifier.current ? (notifier.current.imageUrl || "") : ""
                 visible: source.toString().length > 0 && status === Image.Ready
+                onStatusChanged: {
+                    if (status === Image.Error && notifier.current
+                        && notifier.current.id) {
+                        var next = ({})
+                        var old = notifier.failedImages || ({})
+                        for (var k in old)
+                            next[k] = old[k]
+                        next[notifier.current.id] = true
+                        notifier.failedImages = next
+                    }
+                }
             }
 
             ColumnLayout {

@@ -49,14 +49,7 @@ Item {
     function cameraForRequest() {
         if (showAllCameras)
             return ""
-        var cam = selectedCameraId && selectedCameraId.length ? selectedCameraId : ""
-        if (cam.length)
-            return cam
-        if (mainWindow && mainWindow.cameraList && mainWindow.cameraList.length) {
-            var c0 = mainWindow.cameraList[0]
-            return (typeof c0 === "string") ? c0 : (c0.id || c0.name || "")
-        }
-        return ""
+        return (selectedCameraId && selectedCameraId.length) ? selectedCameraId : ""
     }
 
     function refresh() {
