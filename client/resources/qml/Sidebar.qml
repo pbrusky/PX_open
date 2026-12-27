@@ -24,25 +24,66 @@ Item {
     signal requestRemoveCamera(string cameraId)
     signal navigate(string page)
     signal cameraDropped(real x, real y, string cameraName)
-    signal cameraStatusRequested()
+    signal cameraHealthRequested()
 
-    component LargeMenuItem: MenuItem {
-        implicitWidth: 240
-        implicitHeight: 50
-        contentItem: Text {
+    //
+    // Reusable menu row
+    //
+    component MenuRow: Item {
+        property string text: ""
+        property bool hovered: false
+        signal clicked()
+
+        width: 220
+        height: 46
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 4
+            color: hovered ? NxStyle.accent : "transparent"
+        }
+
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: parent.left
+            anchors.leftMargin: 14
             text: parent.text
             color: parent.hovered ? "#FFFFFF" : "#E0E0E0"
-            font.pixelSize: 17
-            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: 16
         }
-        background: Rectangle {
-            color: parent.hovered ? NxStyle.accent : "transparent"
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            onEntered: parent.hovered = true
+            onExited: parent.hovered = false
+            onClicked: parent.clicked()
         }
+    }
+
+    //
+    // Reusable separator
+    //
+    component MenuSep: Rectangle {
+        width: 220
+        height: 1
+        color: "#444444"
     }
 
     property var cameraList: []
     property string selectedCameraId: ""
     property string serverName: ""
+    property string systemId: ""
+
+    function treeServerKey() {
+        if (systemId && systemId.length)
+            return "sys_" + systemId
+        var name = (serverName && serverName.length) ? serverName : "default"
+        var ip = (frigateRef && frigateRef.serverIp
+                  && ("" + frigateRef.serverIp).length)
+                 ? ("" + frigateRef.serverIp) : ""
+        return name + (ip ? "_" + ip : "")
+    }
 
     // [{ name: "…", cameras: [...] }, ...] — filled from ServerView
     property var layoutList: []
@@ -66,31 +107,55 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 28
 
-            Menu {
+            //
+            // Server name context menu (Popup)
+            //
+            Popup {
                 id: serverNameContextMenu
                 x: caretButton.x + caretButton.width - width
                 y: caretButton.y + caretButton.height
-                topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
+                width: 240
+                height: serverMenuCol.height + 20
+                padding: 10
+                background: Rectangle {
+                    color: "#2A2A2A"
+                    border.color: "#444444"
+                    border.width: 1
+                    radius: 6
+                }
 
-                LargeMenuItem {
-                    text: "Camera Status"
-                    onTriggered: sidebar.cameraStatusRequested()
-                }
-                LargeMenuItem {
-                    text: "Add Camera"
-                    onTriggered: sidebar.navigate("addCamera")
-                }
-                LargeMenuItem {
-                    text: "Edit Frigate Config"
-                    onTriggered: sidebar.navigate("editFrigateConfig")
-                }
-                LargeMenuItem {
-                    text: "Edit go2rtc Config"
-                    onTriggered: sidebar.navigate("editGo2rtcConfig")
-                }
-                LargeMenuItem {
-                    text: "Disconnect"
-                    onTriggered: sidebar.navigate("disconnect")
+                Column {
+                    id: serverMenuCol
+                    spacing: 4
+
+                    MenuRow {
+                        text: "Camera Health"
+                        onClicked: { serverNameContextMenu.close(); sidebar.cameraHealthRequested() }
+                    }
+                    MenuRow {
+                        text: "Add Camera"
+                        onClicked: { serverNameContextMenu.close(); sidebar.navigate("addCamera") }
+                    }
+                    MenuRow {
+                        text: "Edit Frigate Config"
+                        onClicked: { serverNameContextMenu.close(); sidebar.navigate("editFrigateConfig") }
+                    }
+                    MenuRow {
+                        text: "Edit go2rtc Config"
+                        onClicked: { serverNameContextMenu.close(); sidebar.navigate("editGo2rtcConfig") }
+                    }
+                    MenuRow {
+                        text: "Users"
+                        onClicked: { serverNameContextMenu.close(); sidebar.navigate("users") }
+                    }
+                    MenuRow {
+                        text: "Reload Cameras"
+                        onClicked: { serverNameContextMenu.close(); sidebar.navigate("reloadCameras") }
+                    }
+                    MenuRow {
+                        text: "Disconnect"
+                        onClicked: { serverNameContextMenu.close(); sidebar.navigate("disconnect") }
+                    }
                 }
             }
 
@@ -156,15 +221,7 @@ Item {
                 anchors.fill: parent
                 frigateRef: sidebar.frigateRef
                 cameraList: sidebar.cameraList
-                // Key favorites/groups by the server name (stable across IP
-                // changes), falling back to IP/address when no name is known.
-                serverKey: (sidebar.serverName && sidebar.serverName.length)
-                           ? sidebar.serverName
-                           : ((sidebar.frigateRef
-                               && sidebar.frigateRef.serverIp
-                               && ("" + sidebar.frigateRef.serverIp).length)
-                              ? ("" + sidebar.frigateRef.serverIp)
-                              : "default")
+                serverKey: treeServerKey()
                 legacyServerKey: (sidebar.frigateRef
                                   && sidebar.frigateRef.serverIp
                                   && ("" + sidebar.frigateRef.serverIp).length)
@@ -182,125 +239,13 @@ Item {
                 onRequestRemoveCamera: function(cameraId) {
                     sidebar.requestRemoveCamera(cameraId)
                 }
+                layoutList: sidebar.layoutList
+                selectedLayoutName: sidebar.selectedLayoutName
                 onNavigate: function(page) { sidebar.navigate(page) }
                 onCameraDropped: function(x, y, cameraName) {
                     sidebar.cameraDropped(x, y, cameraName)
                 }
-            }
-        }
-
-        // Layouts header
-        Text {
-            Layout.fillWidth: true
-            Layout.topMargin: 16
-            text: "Layouts"
-            color: nx.textMuted
-            font.pixelSize: 14
-            font.bold: true
-        }
-
-        // Layout list (or empty state)
-        Item {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.preferredHeight: 1      // ~20% of the space; cameras get ~80%
-
-            ListView {
-                id: layoutListView
-                anchors.fill: parent
-                clip: true
-                visible: sidebar.layoutList.length > 0
-                model: sidebar.layoutList
-
-                delegate: Rectangle {
-                    id: layoutRow
-                    width: layoutListView.width
-                    height: 44
-                    radius: 4
-                    color: (modelData.name === sidebar.selectedLayoutName) ? nx.selected : nx.surfaceAlt
-
-                    property string layoutName: modelData.name || ""
-
-                    Text {
-                        anchors.left: parent.left
-                        anchors.leftMargin: 10
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.right: parent.right
-                        anchors.rightMargin: 8
-                        text: layoutRow.layoutName
-                        color: nx.text
-                        font.pixelSize: 17
-                        elide: Text.ElideRight
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        onClicked: function(mouse) {
-                            if (mouse.button === Qt.RightButton) {
-                                layoutMenu.layoutName = layoutRow.layoutName
-                                layoutMenu.open()
-                                return
-                            }
-                            sidebar.selectedLayoutName = layoutRow.layoutName
-                            sidebar.navigate("loadLayout:" + layoutRow.layoutName)
-                        }
-                    }
-
-                    Menu {
-                        id: layoutMenu
-                        property string layoutName: ""
-                        topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
-                        LargeMenuItem {
-                            text: "Load"
-                            onTriggered: {
-                                sidebar.selectedLayoutName = layoutMenu.layoutName
-                                sidebar.navigate("loadLayout:" + layoutMenu.layoutName)
-                            }
-                        }
-                        LargeMenuItem {
-                            text: "Overwrite with current grid"
-                            onTriggered: sidebar.navigate("saveLayoutAs:" + layoutMenu.layoutName)
-                        }
-                        LargeMenuItem {
-                            text: "Delete"
-                            onTriggered: sidebar.navigate("deleteLayout:" + layoutMenu.layoutName)
-                        }
-                    }
-                }
-            }
-
-            // Empty state for layouts
-            Text {
-                anchors.centerIn: parent
-                visible: sidebar.layoutList.length === 0
-                text: "No layouts"
-                color: nx.textMuted
-                font.pixelSize: 13
-            }
-        }
-
-        // Save as…
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 30
-            radius: 4
-            color: saveAsBtn.containsMouse ? nx.surfaceHover : "#333333"
-            border.color: nx.border
-            border.width: 1
-
-            Text {
-                anchors.centerIn: parent
-                text: "Save layout as…"
-                color: nx.text
-                font.pixelSize: 12
-            }
-            MouseArea {
-                id: saveAsBtn
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: saveAsDialog.open()
+                onSaveLayoutRequested: saveAsDialog.open()
             }
         }
     }
@@ -378,4 +323,4 @@ Item {
         }
         onOpened: layoutNameField.forceActiveFocus()
     }
-}
+}   

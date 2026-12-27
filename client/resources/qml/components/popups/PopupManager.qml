@@ -41,9 +41,15 @@ Item {
             obj.closeRequested.connect(closePopup)
 
         // QQC2 Popup-based dialogs start hidden until open() is called.
-        // Item-based overlays (About, Add Camera, ...) are visible on create.
+        // ApplicationWindow-based dialogs use show() instead.
+        // Item-based overlays are visible on create.
         if (typeof obj.open === "function")
             obj.open()
+        else if (typeof obj.show === "function") {
+            obj.show()
+            if (typeof obj.requestActivate === "function")
+                obj.requestActivate()
+        }
 
         popupOpened(path)
     }

@@ -8,13 +8,16 @@
 #include <QNetworkReply>
 #include <QSet>
 #include <QUrl>
+#include <QDateTime>
+#include <QTimer>
+#include <QDebug>
 
 FrigateCameraManager::FrigateCameraManager(QObject* parent)
     : QObject(parent),
       m_net(new AuthNetworkAccessManager(this)),
       m_statsTimer(new QTimer(this))
 {
-    m_statsTimer->setInterval(10000); // every 10s
+    m_statsTimer->setInterval(10000);
     connect(m_statsTimer, &QTimer::timeout, this, &FrigateCameraManager::refreshCameraStats);
 }
 
@@ -72,9 +75,10 @@ void FrigateCameraManager::refreshCameraStats()
 
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         const QByteArray data = reply->readAll();
+        const QNetworkReply::NetworkError err = reply->error();
         reply->deleteLater();
-        if (data.isEmpty() || reply->error() != QNetworkReply::NoError)
-            return; // Add network error check
+        if (data.isEmpty() || err != QNetworkReply::NoError)
+            return;
 
         applyStatsPayload(data);
     });
@@ -120,7 +124,6 @@ void FrigateCameraManager::applyStatsPayload(const QByteArray& data)
     }
 }
 
-// Helper to parse RTSP credentials from a URL
 void FrigateCameraManager::parseRtspUrl(const QString& url, QString& username, QString& password, QString& ip)
 {
     username.clear();
@@ -148,7 +151,6 @@ void FrigateCameraManager::parseRtspUrl(const QString& url, QString& username, Q
     }
 }
 
-
 void FrigateCameraManager::loadCameras()
 {
     if (m_server.isEmpty()) {
@@ -159,37 +161,74 @@ void FrigateCameraManager::loadCameras()
         return;
     }
 
+    // Debounce: skip if a request is already in flight
+    if (m_loadPending)
+        return;
+    m_loadPending = true;
+
     QUrl url(m_server + "/api/config");
     QNetworkRequest req(url);
 
     QNetworkReply* reply = m_net->get(req);
 
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        m_loadPending = false;
+
         QByteArray data = reply->readAll();
-        QNetworkReply::NetworkError networkError = reply->error(); // Capture error before deleteLater
+        QNetworkReply::NetworkError networkError = reply->error();
         reply->deleteLater();
 
         if (networkError != QNetworkReply::NoError) {
-            qWarning() << "FrigateCameraManager: Network error loading cameras:" << networkError;
-            // Emit empty list or error signal to client
-            emit camerasLoaded(QVariantList());
-            clearCameraOnlineState();
-            m_statsTimer->stop();
+            const bool restartish =
+                networkError == QNetworkReply::RemoteHostClosedError
+                || networkError == QNetworkReply::ConnectionRefusedError
+                || networkError == QNetworkReply::TimeoutError
+                || networkError == QNetworkReply::InternalServerError
+                || networkError == QNetworkReply::ServiceUnavailableError
+                || networkError == QNetworkReply::HostNotFoundError
+                || networkError == QNetworkReply::TemporaryNetworkFailureError
+                || networkError == QNetworkReply::NetworkSessionFailedError;
+
+            if (restartish) {
+                m_consecutiveFailures++;
+
+                const qint64 now = QDateTime::currentMSecsSinceEpoch();
+                qint64 logInterval;
+                if (m_consecutiveFailures <= 1)
+                    logInterval = 0;
+                else if (m_consecutiveFailures <= 6)
+                    logInterval = 30000;
+                else if (m_consecutiveFailures <= 30)
+                    logInterval = 120000;
+                else
+                    logInterval = 300000;
+            } else {
+                qWarning() << "FrigateCameraManager: Network error loading cameras:"
+                           << networkError;
+            }
+            emit camerasLoaded(m_cameraList);
             return;
         }
 
         QJsonDocument doc = QJsonDocument::fromJson(data);
         QJsonObject root = doc.object();
 
-        // FIX: Save previous online state BEFORE clearing m_cameraOnline
-        QHash<QString, bool> previousOnline = m_cameraOnline; // Make a copy of current online states
-        
+        QHash<QString, bool> previousOnline = m_cameraOnline;
+
         m_cameraList.clear();
-        m_cameraOnline.clear(); // Now clear the member
+        m_cameraOnline.clear();
         m_cameraMetadata.clear();
 
         if (root.contains("cameras")) {
             QJsonObject cams = root["cameras"].toObject();
+
+            // Frigate config can carry the real camera URLs under go2rtc
+            // streams while the ffmpeg inputs point at the local restream.
+            QHash<QString, QString> go2rtcStreams;
+            QJsonObject go2 = root.value(QStringLiteral("go2rtc")).toObject();
+            QJsonObject streams = go2.value(QStringLiteral("streams")).toObject();
+            for (auto s = streams.begin(); s != streams.end(); ++s)
+                go2rtcStreams.insert(s.key(), s.value().toString());
 
             for (auto it = cams.begin(); it != cams.end(); ++it) {
                 QString id = it.key();
@@ -246,6 +285,20 @@ void FrigateCameraManager::loadCameras()
                 QString ip;
                 parseRtspUrl(mainPath.isEmpty() ? subPath : mainPath, username, password, ip);
 
+                if (username.isEmpty() || password.isEmpty()) {
+                    QString realUrl = go2rtcStreams.value(id);
+                    if (realUrl.isEmpty())
+                        realUrl = go2rtcStreams.value(id + QStringLiteral("_main"));
+                    QString gu, gp, gi;
+                    parseRtspUrl(realUrl, gu, gp, gi);
+                    if (username.isEmpty())
+                        username = gu;
+                    if (password.isEmpty())
+                        password = gp;
+                    if (ip.isEmpty() || ip == QStringLiteral("127.0.0.1"))
+                        ip = gi;
+                }
+
                 entry["username"]    = username;
                 entry["password"]    = password;
                 entry["ip"]          = ip;
@@ -254,16 +307,12 @@ void FrigateCameraManager::loadCameras()
                 entry["codec"]       = "";
                 entry["bitrateKbps"] = 0;
                 entry["streamType"]  = "rtsp";
-                // Set online state from the previously known state
                 entry["isOnline"]    = previousOnline.value(id, false);
 
                 m_cameraList.append(entry);
 
                 const bool wasOnline = previousOnline.value(id, false);
                 m_cameraOnline[id] = wasOnline;
-                // Emit signals only if the state actually changed, setCameraOnline already handles this
-                // if (wasOnline) emit cameraOnline(id);
-                // else emit cameraOffline(id);
 
                 QVariantMap meta;
                 meta["resolution"]  = "";
@@ -314,29 +363,34 @@ void FrigateCameraManager::addCamera(const QString& id,
 
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         QByteArray data = reply->readAll();
-        QNetworkReply::NetworkError networkError = reply->error(); // Capture error before deleteLater
+        QNetworkReply::NetworkError networkError = reply->error();
+        const QString errStr = reply->errorString();
         reply->deleteLater();
 
         if (networkError != QNetworkReply::NoError) {
-            emit cameraAddResult(false, QStringLiteral("Network error: ") + reply->errorString());
+            emit cameraAddResult(false, QStringLiteral("Network error: ") + errStr);
             return;
         }
 
         QJsonDocument doc = QJsonDocument::fromJson(data);
         QJsonObject root  = doc.object();
         QString event = root.value("event").toString();
-        bool ok       = root.value("ok").toBool(false); // Changed to "ok" from "status"
+        bool ok       = root.value("ok").toBool(false);
         QString msg   = root.value("message").toString();
         if (event == "cameraAddResult")
             emit cameraAddResult(ok, msg);
         else
             emit cameraAddResult(ok, ok ? "Camera added" : "Failed to add camera");
-        if (ok)
-            loadCameras();
+
+        if (ok) {
+            QTimer::singleShot(10000, this, [this]() { loadCameras(); });
+        }
     });
 }
 
-void FrigateCameraManager::editCamera(const QString& id, const QString& url)
+void FrigateCameraManager::editCamera(const QString& id,
+                                      const QString& url,
+                                      const QString& subUrl)
 {
     if (m_moduleServer.isEmpty()) {
         emit cameraEditResult(false, "Module server not set");
@@ -355,6 +409,7 @@ void FrigateCameraManager::editCamera(const QString& id, const QString& url)
     QJsonObject obj;
     obj["id"]       = id;
     obj["rtsp"]     = url;
+    obj["rtsp_sub"] = subUrl;
     obj["username"] = username;
     obj["password"] = password;
 
@@ -362,25 +417,28 @@ void FrigateCameraManager::editCamera(const QString& id, const QString& url)
 
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         QByteArray data = reply->readAll();
-        QNetworkReply::NetworkError networkError = reply->error(); // Capture error before deleteLater
+        QNetworkReply::NetworkError networkError = reply->error();
+        const QString errStr = reply->errorString();
         reply->deleteLater();
 
         if (networkError != QNetworkReply::NoError) {
-            emit cameraEditResult(false, QStringLiteral("Network error: ") + reply->errorString());
+            emit cameraEditResult(false, QStringLiteral("Network error: ") + errStr);
             return;
         }
 
         QJsonDocument doc = QJsonDocument::fromJson(data);
         QJsonObject root  = doc.object();
         QString event = root.value("event").toString();
-        bool ok       = root.value("ok").toBool(false); // Changed to "ok" from "status"
+        bool ok       = root.value("ok").toBool(false);
         QString msg   = root.value("message").toString();
         if (event == "cameraEditResult")
             emit cameraEditResult(ok, msg);
         else
             emit cameraEditResult(ok, ok ? "OK" : "Failed to update camera");
-        if (ok)
-            loadCameras();
+
+        if (ok) {
+            QTimer::singleShot(10000, this, [this]() { loadCameras(); });
+        }
     });
 }
 
@@ -402,26 +460,26 @@ void FrigateCameraManager::removeCamera(const QString& id)
 
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         QByteArray data = reply->readAll();
-        QNetworkReply::NetworkError networkError = reply->error(); // Capture error before deleteLater
+        QNetworkReply::NetworkError networkError = reply->error();
+        const QString errStr = reply->errorString();
         reply->deleteLater();
 
         if (networkError != QNetworkReply::NoError) {
-            emit cameraRemoveResult(false, QStringLiteral("Network error: ") + reply->errorString());
+            emit cameraRemoveResult(false, QStringLiteral("Network error: ") + errStr);
             return;
         }
-        
+
         QJsonDocument doc = QJsonDocument::fromJson(data);
         QJsonObject root  = doc.object();
         QString event = root.value("event").toString();
-        bool ok       = root.value("ok").toBool(false); // Changed to "ok" from "status" (removed redundant check)
+        bool ok       = root.value("ok").toBool(false);
         QString msg   = root.value("message").toString();
         if (event == "cameraRemoveResult")
             emit cameraRemoveResult(ok, msg);
         else
             emit cameraRemoveResult(ok, ok ? "Camera removed" : "Failed to remove camera");
-        
-        // Always load cameras after remove, as the server has restarted (or is restarting)
-        loadCameras();
+
+        QTimer::singleShot(10000, this, [this]() { loadCameras(); });
     });
 }
 
@@ -440,6 +498,27 @@ QVariantMap FrigateCameraManager::getCameraMetadata(const QString& id) const
     return m_cameraMetadata.value(id);
 }
 
+void FrigateCameraManager::checkRestartStatus()
+{
+    if (m_moduleServer.isEmpty()) {
+        emit restartStatusResult(false);
+        return;
+    }
+
+    QUrl endpoint(m_moduleServer + QStringLiteral("/api/restartStatus"));
+    QNetworkRequest req(endpoint);
+    QNetworkReply* reply = m_net->get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        bool running = false;
+        if (reply->error() == QNetworkReply::NoError) {
+            const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+            running = doc.object().value(QStringLiteral("restarting")).toBool(false);
+        }
+        reply->deleteLater();
+        emit restartStatusResult(running);
+    });
+}
+
 void FrigateCameraManager::loadModuleInformation()
 {
     if (m_moduleServer.isEmpty()) {
@@ -452,7 +531,6 @@ void FrigateCameraManager::loadModuleInformation()
         return;
     }
 
-    // Server exposes /api/moduleInformation (not /api/moduleInfo)
     QUrl endpoint(m_moduleServer + QStringLiteral("/api/moduleInformation"));
     QNetworkRequest req(endpoint);
     QNetworkReply* reply = m_net->get(req);
@@ -473,16 +551,14 @@ void FrigateCameraManager::loadModuleInformation()
         }
 
         const QJsonObject root = QJsonDocument::fromJson(data).object();
-        // Payload is nested under "reply"
         const QJsonObject replyObj = root.value(QStringLiteral("reply")).toObject();
         const QJsonObject info = replyObj.isEmpty() ? root : replyObj;
 
         const QString name = info.value(QStringLiteral("name")).toString();
-        const QString version = info.value(QStringLiteral("version")).toString(); // PX module e.g. 1.0.8
+        const QString version = info.value(QStringLiteral("version")).toString();
         const QString status = info.value(QStringLiteral("status")).toString();
         const QString systemId = info.value(QStringLiteral("systemId")).toString();
         const QString moduleId = info.value(QStringLiteral("moduleId")).toString();
-        // Live Frigate version also available: info.value("frigateVersion")
 
         emit moduleInformationReceived(name, version, status, systemId, moduleId);
     });
@@ -503,11 +579,12 @@ void FrigateCameraManager::loadFrigateConfig()
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         const QByteArray data = reply->readAll();
         const auto err = reply->error();
+        const QString errStr = reply->errorString();
         reply->deleteLater();
 
         if (err != QNetworkReply::NoError) {
             emit frigateConfigLoaded(false, QString(), QString(),
-                                     QStringLiteral("Network error: ") + reply->errorString());
+                                     QStringLiteral("Network error: ") + errStr);
             return;
         }
 
@@ -540,18 +617,17 @@ void FrigateCameraManager::saveFrigateConfig(const QString& content, bool restar
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         const QByteArray data = reply->readAll();
         const auto err = reply->error();
+        const QString errStr = reply->errorString();
         reply->deleteLater();
 
         if (err != QNetworkReply::NoError) {
-            emit frigateConfigSaved(false, QStringLiteral("Network error: ") + reply->errorString());
+            emit frigateConfigSaved(false, QStringLiteral("Network error: ") + errStr);
             return;
         }
 
         const QJsonObject root = QJsonDocument::fromJson(data).object();
         const bool ok = root.value(QStringLiteral("ok")).toBool(false);
         emit frigateConfigSaved(ok, root.value(QStringLiteral("message")).toString());
-        // No loadCameras() here, as saveFrigateConfig can also trigger a restart.
-        // Client side will handle reloading if a restart was triggered.
     });
 }
 
@@ -570,11 +646,12 @@ void FrigateCameraManager::loadGo2rtcConfig()
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         const QByteArray data = reply->readAll();
         const auto err = reply->error();
+        const QString errStr = reply->errorString();
         reply->deleteLater();
 
         if (err != QNetworkReply::NoError) {
             emit go2rtcConfigLoaded(false, QString(), QString(),
-                                    QStringLiteral("Network error: ") + reply->errorString());
+                                    QStringLiteral("Network error: ") + errStr);
             return;
         }
 
@@ -607,17 +684,16 @@ void FrigateCameraManager::saveGo2rtcConfig(const QString& content, bool restart
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         const QByteArray data = reply->readAll();
         const auto err = reply->error();
+        const QString errStr = reply->errorString();
         reply->deleteLater();
 
         if (err != QNetworkReply::NoError) {
-            emit go2rtcConfigSaved(false, QStringLiteral("Network error: ") + reply->errorString());
+            emit go2rtcConfigSaved(false, QStringLiteral("Network error: ") + errStr);
             return;
         }
 
         const QJsonObject root = QJsonDocument::fromJson(data).object();
         const bool ok = root.value(QStringLiteral("ok")).toBool(false);
         emit go2rtcConfigSaved(ok, root.value(QStringLiteral("message")).toString());
-        // No loadCameras() here, as saveGo2rtcConfig can also trigger a restart.
-        // Client side will handle reloading if a restart was triggered.
     });
-}
+}   

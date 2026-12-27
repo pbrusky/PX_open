@@ -1,12 +1,13 @@
 # PX Open Client — Release Notes
 
-## 1.1.0 (in development)
+## 1.1.1 (in development)
 
 ### Highlights
 
 **Playback controls**
-- Added full transport controls to the timeline status bar during playback: `−10s`, `+10s`, `−1m`, `+1m`, Pause/Play, and speed `1× / 2× / 4×`.
-- Playback speed and pause are applied in the decode worker with pacing re-anchored on changes; state resets when returning to live.
+- Transport controls in the timeline status bar during playback: `−10s`, `−1s`, Pause/Play, and speed `1× / 2× / 4× / 8× / 16×`. Forward-skip and reverse buttons were dropped.
+- Playback speed and pause are applied in the decode worker with pacing re-anchored on changes. The state is kept at the playback-session level and reapplied to each new worker, so it survives clip/hour rollovers. Seeking resets it to unpaused at `1×`.
+- The playhead now advances from real frame presentation instead of a free-running timer. It freezes during buffering gaps and clip transitions and resumes with the video, keeping the timeline position in sync with the recorded frames.
 - Fixed the timeline reveal loop: collapsed height now updates on `collapsed` changes, and the bottom hover strip stays active while expanded.
 
 **Export**
@@ -21,15 +22,25 @@
 
 **Dependencies & build**
 - FFmpeg **9.1** full shared build (`C:\ffmpeg2`); About now shows the FFmpeg version and the HTTP user agent follows `version.txt` automatically.
-- Qt **6.12.1 LTS** is the 1.1.0 shipping target on Windows (`msvc2022_64`) and Linux (`gcc_64`), with FFmpeg 9.1. Source fixes: guarded `windows.h` include and renamed Sidebar `palette` property.
+- Qt **6.12.1 LTS** is the 1.1.1 shipping target on Windows (`msvc2022_64`) and Linux (`gcc_64`), with FFmpeg 9.1. Source fixes: guarded `windows.h` include and renamed Sidebar `palette` property.
 - Removed unused Qt/source directories, D3D texture path, duplicate discovery code, old playback worker, and unused renderer files.
 
 **UI**
-- Removed the non-working camera search; rebalanced the sidebar with lower Layouts and more camera space.
-- Bigger menus and caret-driven server menu; compact info panels in grid and fullscreen with clearer text.
+- All dialogs now open as standalone windows with title bars: About, Settings, Camera Health, Configuration (Frigate config / go2rtc / Users), Add/Edit Camera, ONVIF Discovery, Keyboard Shortcuts, Remove Camera, and the Frigate restarting notice.
+- The Configuration window gained a Users tab: list, add, and delete Frigate users via `/api/users` (internal unauthenticated port only).
+- Saved layouts moved into the camera tree as a collapsible Layouts node (load, overwrite, delete, save-as); the separate sidebar layout list was removed.
+- Camera snapshots: grid tiles briefly start the camera's main stream to save a JPG; fullscreen saves the visible main stream or the current playback frame.
+- Event panel **Object type** filter is now multi-select checkboxes (all labels selected by default) populated from Frigate's `/api/labels` and loaded events. Event loading paginates Frigate's API and separates caches by time window, so long ranges are not truncated or overwritten by shorter polls.
+- Optional event notifications with label/score filters and click-to-jump into the fullscreen timeline; label choices come from Frigate's `/api/labels` in both the event list and Settings.
+- The compact camera info panel opens at the lower-left of the view with a 140 px box and nearly solid black background; the calendar week starts on Sunday.
+- Removed the non-working camera search; rebalanced the sidebar so cameras get more room.
+- Bigger menus and caret-driven server menu.
 - Codec names display **H.265/HEVC** instead of `hevc`.
 
 **Server module**
+- UTF-8 stdio on startup prevents `UnicodeEncodeError` when output is redirected on a cp1252 console.
+- Camera adds now generate a valid Frigate config (including `mqtt: enabled: false`) without discarding existing top-level keys.
+- go2rtc path detection discovers the Frigate folder case-insensitively in the home directory, auto-repairs missing/invalid paths into `config.json`, and warns when the configured path is a directory.
 - Asynchronous ONVIF discovery with job IDs, progress polling, and a threaded HTTP server.
 - Version reporting driven by `client/version.txt`.
 - HTTP Basic auth support added for server login; credentials are cleared on disconnect. Frigate's built-in auth currently protects the web UI only, so API access remains open unless a reverse proxy is configured.

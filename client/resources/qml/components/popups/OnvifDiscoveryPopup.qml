@@ -1,19 +1,44 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
+import QtQuick.Window 2.15
 import PxOpen 1.0
 
-Item {
+ApplicationWindow {
     id: onvifPopup
     objectName: "OnvifDiscoveryPopup"
 
-    anchors.fill: parent
-    z: 999999
+    width: 760
+    height: 700
+    title: "ONVIF Discovery"
+    color: NxStyle.surfaceAlt
 
     signal closeRequested()
 
+    property var mainWindow
     property var frigateRef: null
     property var addCameraPopupRef: null
+    property bool _closing: false
+
+    x: mainWindow ? mainWindow.x + (mainWindow.width - width) / 2 : Screen.width / 2 - width / 2
+    y: mainWindow ? mainWindow.y + (mainWindow.height - height) / 2 : Screen.height / 2 - height / 2
+
+    function handleClosing() {
+        if (_closing)
+            return
+        _closing = true
+        closeRequested()
+    }
+
+    onClosing: handleClosing()
+
+    // Loaded by the Add/Edit Camera windows rather than PopupManager, so
+    // show itself on creation.
+    Component.onCompleted: {
+        show()
+        if (typeof requestActivate === "function")
+            requestActivate()
+    }
 
     property var devices: []
     property bool discoveryRunning: false
@@ -24,33 +49,9 @@ Item {
     property string pendingUser: ""
     property string pendingPass: ""
 
-    Rectangle {
-        anchors.fill: parent
-        color: "#000000CC"
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: onvifPopup.closeRequested()
-        }
-    }
-
-    Rectangle {
+    Item {
         id: container
-        width: Math.min(760, onvifPopup.width - 40)
-        height: Math.min(700, onvifPopup.height - 40)
-        anchors.centerIn: parent
-        radius: 6
-        color: NxStyle.surfaceAlt
-        border.color: NxStyle.borderStrong
-        border.width: 1
-
-        // Absorb clicks on non-interactive parts of the dialog. Without this
-        // shield, clicks on labels, gaps, or the dialog background fall through
-        // to the dimming MouseArea behind it and close the dialog.
-        MouseArea {
-            anchors.fill: parent
-            onClicked: {} // keep the dialog open
-        }
+        anchors.fill: parent
 
         ColumnLayout {
             anchors.fill: parent

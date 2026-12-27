@@ -1,5 +1,6 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
+import QtQuick.Dialogs
 import PxOpen 1.0
 
 Item {
@@ -39,6 +40,10 @@ Item {
     onFrigateRefChanged: {
         liveLayers.frigateRef = frigateRef
         apiConn.target = frigateRef
+        // The timeline uses its own copy for skip/pause/speed; keep it fresh
+        // if the backend object is replaced (e.g. after reconnecting).
+        if (timelineLoader.item)
+            timelineLoader.item.frigateRef = frigateRef
     }
     onCameraNameChanged: liveLayers.cameraName = cameraName
     onCameraIdChanged: liveLayers.cameraId = cameraId
@@ -108,11 +113,15 @@ Item {
         }
 
         onFramePresented: {
-            if (root.isPlayback && !root.playbackReady)
+            // Re-seeks keep root.playbackReady true, so do not gate on it —
+            // markPlaybackReady() also restarts the timeline clock.
+            // The playhead is driven by decoder PTS signals, not by frames
+            // arriving here, so no wall-time advancement is done.
+            if (root.isPlayback)
                 root.markPlaybackReady()
         }
         onHasFrameChanged: {
-            if (hasFrame && root.isPlayback && !root.playbackReady)
+            if (hasFrame && root.isPlayback)
                 root.markPlaybackReady()
         }
     }
@@ -132,7 +141,7 @@ Item {
         target: root.playbackQueue
         ignoreUnknownSignals: true
         function onFrameReady() {
-            if (root.isPlayback && !root.playbackReady)
+            if (root.isPlayback)
                 root.markPlaybackReady()
         }
     }
@@ -210,7 +219,7 @@ Item {
         property int ticks: 0
         onTriggered: {
             ticks++
-            if (!root.isPlayback || root.playbackReady) {
+            if (!root.isPlayback) {
                 stop()
                 return
             }
@@ -326,10 +335,9 @@ Item {
             if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
                 if (!frigateRef)
                     return
-                var id = root.cameraId !== "" ? root.cameraId : root.cameraName
-                var pos = 0
-                if (typeof frigateRef.currentPosition === "function")
-                    pos = Number(frigateRef.currentPosition(id)) || 0
+                // The backend's currentPosition() only tracks the last seek.
+                // Use the moving playhead when in playback, else live time.
+                var pos = timelineLoader.item ? timelineLoader.item.playbackPositionMs : 0
                 if (pos <= 0)
                     pos = Date.now()
                 var target = pos + (event.key === Qt.Key_Left ? -10 : 10) * 1000
@@ -365,6 +373,7 @@ Item {
     }
 
     FullscreenTopBar {
+        id: fullscreenTopBar
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
@@ -376,6 +385,108 @@ Item {
         trueMain: root.trueMain
         onExitRequested: root.tryExit()
         onReturnToLiveRequested: root.returnToLive()
+        onSnapshotRequested: root.requestSnapshot()
+    }
+
+    function requestSnapshot() {
+        var cam = (root.cameraName !== "" ? root.cameraName : root.cameraId)
+                  .toString().replace(/[^\w\-]+/g, "_")
+        snapshotDialog.selectedFile = "file:///" + cam + "_"
+                                      + Qt.formatDateTime(new Date(), "yyyyMMdd_HHmmss")
+                                      + ".jpg"
+        snapshotDialog.open()
+    }
+
+    FileDialog {
+        id: snapshotDialog
+        title: "Save camera snapshot"
+        fileMode: FileDialog.SaveFile
+        nameFilters: ["JPEG image (*.jpg)"]
+        defaultSuffix: "jpg"
+        onAccepted: {
+            var path = selectedFile.toString()
+            if (path.indexOf("file:///") === 0)
+                path = path.substring(8)
+            else if (path.indexOf("file://") === 0)
+                path = path.substring(7)
+            path = decodeURIComponent(path)
+
+            var target = root.isPlayback ? playbackVideo : liveLayers.mainVideo
+            var ok = (target && typeof target.saveSnapshot === "function")
+                     ? target.saveSnapshot(path) : false
+            fullscreenTopBar.snapshotStatus = ok ? "Saved" : "Save failed"
+            snapshotStatusTimer.restart()
+        }
+    }
+
+    Timer {
+        id: snapshotStatusTimer
+        interval: 2000
+        onTriggered: fullscreenTopBar.snapshotStatus = ""
+    }
+
+    // Camera info panel — anchored to the lower-left of the fullscreen view,
+    // just above the timeline. Kept here (not in FullscreenTopBar) so it can
+    // anchor to the camera window.
+    Rectangle {
+        anchors.bottom: timelineLoader.top
+        anchors.bottomMargin: 12
+        anchors.left: parent.left
+        anchors.leftMargin: 12
+        width: 140
+        height: infoCol.implicitHeight + 16
+        radius: 6
+        color: "#FC000000"
+        border.color: "#777777"
+        border.width: 1
+        z: 90
+        visible: fullscreenTopBar.infoVisible
+
+        Column {
+            id: infoCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 8
+            spacing: 5
+
+            Text { text: fullscreenTopBar.cameraName; color: "white"; font.pixelSize: 14; font.bold: true }
+            Rectangle { width: parent.width; height: 1; color: "#555555" }
+
+            Row {
+                width: parent.width
+                Text { width: 54; text: "Codec"; color: "#9AA0A6"; font.pixelSize: 10 }
+                Text { width: parent.width - 54; text: fullscreenTopBar.codecText !== "" ? fullscreenTopBar.codecText : "—"; color: "white"; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
+            }
+            Row {
+                width: parent.width
+                Text { width: 54; text: "Decoding"; color: "#9AA0A6"; font.pixelSize: 10 }
+                Text {
+                    width: parent.width - 54
+                    text: fullscreenTopBar.decodeText
+                    color: fullscreenTopBar.decodeText === "Software" ? "#FFB74D"
+                          : fullscreenTopBar.decodeText !== "—" ? "#81C784" : "#AAAAAA"
+                    font.pixelSize: 11
+                    font.bold: true
+                    elide: Text.ElideRight
+                }
+            }
+            Row {
+                width: parent.width
+                Text { width: 54; text: "Resolution"; color: "#9AA0A6"; font.pixelSize: 10 }
+                Text { width: parent.width - 54; text: fullscreenTopBar.resolutionText !== "" ? fullscreenTopBar.resolutionText : "—"; color: "white"; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
+            }
+            Row {
+                width: parent.width
+                Text { width: 54; text: "FPS"; color: "#9AA0A6"; font.pixelSize: 10 }
+                Text { width: parent.width - 54; text: fullscreenTopBar.fpsValue > 0 ? fullscreenTopBar.fpsValue.toFixed(1) : "—"; color: "white"; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
+            }
+            Row {
+                width: parent.width
+                Text { width: 54; text: "Bitrate"; color: "#9AA0A6"; font.pixelSize: 10 }
+                Text { width: parent.width - 54; text: fullscreenTopBar.bitrateValue > 0 ? (fullscreenTopBar.bitrateValue + " kbps") : "—"; color: "white"; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
+            }
+        }
     }
 
     Loader {
@@ -441,12 +552,17 @@ Item {
         }
     }
 
+    // The backend's currentPosition() only tracks the last seek. QML advances
+    // playbackPositionMs locally, so expose that as the real current position.
+    function currentPlaybackPosition() {
+        return timelineLoader.item ? timelineLoader.item.playbackPositionMs : 0
+    }
+
     function markPlaybackReady() {
+        if (root._activeSeekGen < 0 || root._seekGen !== root._activeSeekGen)
+            return
         if (root.playbackReady)
             return
-        if (root._activeSeekGen < 0 || root._seekGen !== root._activeSeekGen) {
-            return
-        }
 
         root.playbackReady = true
         root.loadSecs = 0
@@ -591,6 +707,20 @@ Item {
             playbackQueueConn.target = null
             root.playbackQueue = null
         }
+        // A seek starts a fresh worker at 1x and unpaused. Keep the transport
+        // UI in sync with that.
+        if (timelineLoader.item) {
+            timelineLoader.item.playbackPaused = false
+            timelineLoader.item.playbackSpeed = 1
+        }
+        // Push the same reset to the backend so a worker reused by the seek
+        // cannot stay paused at the old speed while the UI shows playing.
+        if (frigateRef && id !== "") {
+            if (typeof frigateRef.setPlaybackPaused === "function")
+                frigateRef.setPlaybackPaused(id, false)
+            if (typeof frigateRef.setPlaybackSpeed === "function")
+                frigateRef.setPlaybackSpeed(id, 1)
+        }
         root.loadSecs = 0
         root._returningLive = false
         forcePlaybackTimer.ticks = 0
@@ -613,6 +743,8 @@ Item {
             timelineLoader.item.isPlayback = true
             timelineLoader.item.playbackPositionMs = tsMs
             timelineLoader.item.followLive = false
+            if (typeof timelineLoader.item.resetPtsAnchor === "function")
+                timelineLoader.item.resetPtsAnchor()
         }
     }
 
@@ -705,9 +837,16 @@ Item {
             frigateRef.loadRecordingsRange(id, nowSec - 6 * 3600, nowSec)
         }
 
-        if (typeof frigateRef.loadMotionActivity === "function")
+        // Fetch the full default 24h view rather than the cached 6h wrapper,
+        // so the whole timeline has motion and event ticks immediately.
+        var dataNow = Math.floor(Date.now() / 1000)
+        if (typeof frigateRef.loadMotionActivityRange === "function")
+            frigateRef.loadMotionActivityRange(id, dataNow - 24 * 3600, dataNow)
+        else if (typeof frigateRef.loadMotionActivity === "function")
             frigateRef.loadMotionActivity(id)
-        if (typeof frigateRef.loadEvents === "function")
+        if (typeof frigateRef.loadEventsRange === "function")
+            frigateRef.loadEventsRange(id, dataNow - 24 * 3600, dataNow)
+        else if (typeof frigateRef.loadEvents === "function")
             frigateRef.loadEvents(id)
 
         recordingsPollTimer.tries = 0

@@ -12,27 +12,60 @@ Item {
     property string serverKey: ""
     property string legacyServerKey: ""
     property string selectedCameraId: ""
+    property var layoutList: []
+    property string selectedLayoutName: ""
 
     signal cameraSelected(string cameraId)
     signal cameraFullscreenRequested(string cameraName)
     signal requestRemoveCamera(string cameraId)
     signal navigate(string page)
     signal cameraDropped(real x, real y, string cameraName)
+    signal saveLayoutRequested()
 
     readonly property var nx: NxStyle
 
-    component LargeMenuItem: MenuItem {
-        implicitWidth: 240
-        implicitHeight: 50
-        contentItem: Text {
+    //
+    // Reusable menu row
+    //
+    component MenuRow: Item {
+        property string text: ""
+        property bool hovered: false
+        signal clicked()
+
+        width: 220
+        height: 46
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 4
+            color: hovered ? NxStyle.accent : "transparent"
+        }
+
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: parent.left
+            anchors.leftMargin: 14
             text: parent.text
-            color: parent.hovered ? "#FFFFFF" : nx.text
-            font.pixelSize: 17
-            verticalAlignment: Text.AlignVCenter
+            color: parent.hovered ? "#FFFFFF" : "#E0E0E0"
+            font.pixelSize: 16
         }
-        background: Rectangle {
-            color: parent.hovered ? nx.accent : "transparent"
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            onEntered: parent.hovered = true
+            onExited: parent.hovered = false
+            onClicked: parent.clicked()
         }
+    }
+
+    //
+    // Reusable separator
+    //
+    component MenuSep: Rectangle {
+        width: 220
+        height: 1
+        color: "#444444"
     }
 
     Settings {
@@ -87,8 +120,6 @@ Item {
         settings.setValue(k, JSON.stringify(value))
     }
 
-    // Older versions keyed these settings by IP. Copy them over to the
-    // server-name key so favorites survive an IP change.
     function migrateLegacyKeys() {
         if (!legacyServerKey || legacyServerKey === serverKey)
             return
@@ -124,10 +155,9 @@ Item {
                 ordered.push(names[i])
         }
 
-        var e = readObject(storageKey("expanded"))
-        var nextExpanded = ({ favorites: e.favorites !== false, all: e.all !== false })
+        var nextExpanded = ({ favorites: true, all: true })
         for (i = 0; i < ordered.length; i++)
-            nextExpanded["group:" + ordered[i]] = e["group:" + ordered[i]] !== false
+            nextExpanded["group:" + ordered[i]] = true
 
         groups = g
         groupOrder = ordered
@@ -386,7 +416,6 @@ Item {
         var rows = []
         var cams = allCameras()
 
-        // Favorites first — always visible when populated (NX style).
         if (favoriteIds.length > 0) {
             var favs = []
             for (var f = 0; f < favoriteIds.length; f++) {
@@ -423,6 +452,21 @@ Item {
             for (var i = 0; i < cams.length; i++)
                 rows.push(cameraRow(cams[i], "all", ""))
         }
+        // Layouts live in the same tree, like NX Witness.
+        var layouts = layoutList || []
+        rows.push(headerRow("layouts", "Layouts", layouts.length))
+        if (expanded.layouts !== false) {
+            for (var li = 0; li < layouts.length; ++li) {
+                rows.push({
+                    kind: "layout",
+                    name: layouts[li].name || "",
+                    selected: layouts[li].name === selectedLayoutName
+                })
+            }
+        }
+        if (layouts.length === 0 && expanded.layouts !== false)
+            rows.push({ kind: "layoutEmpty", text: "No layouts" })
+
         if (cams.length === 0)
             rows.push({ kind: "empty", text: "No cameras" })
 
@@ -454,7 +498,9 @@ Item {
     onServerKeyChanged: loadState()
     onLegacyServerKeyChanged: loadState()
     onCameraListChanged: rebuild()
-    onSelectedCameraIdChanged: { /* highlight is bound directly in the delegate */ }
+    onLayoutListChanged: rebuild()
+    onSelectedLayoutNameChanged: rebuild()
+    onSelectedCameraIdChanged: { }
 
     // ------------------------------------------------------------------
     // UI
@@ -480,21 +526,39 @@ Item {
                 font.pixelSize: 14
                 font.bold: true
             }
-            Text {
+            Row {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                text: "+ group"
-                color: newGroupArea.containsMouse ? nx.accentHover : nx.textMuted
-                font.pixelSize: 14
-                MouseArea {
-                    id: newGroupArea
-                    anchors.fill: parent
-                    anchors.margins: -4
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        groupPopup.targetGroup = ""
-                        groupPopup.open()
+                spacing: 12
+
+                Text {
+                    text: "+ layout"
+                    color: newLayoutArea.containsMouse ? nx.accentHover : nx.textMuted
+                    font.pixelSize: 14
+                    MouseArea {
+                        id: newLayoutArea
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: tree.saveLayoutRequested()
+                    }
+                }
+
+                Text {
+                    text: "+ group"
+                    color: newGroupArea.containsMouse ? nx.accentHover : nx.textMuted
+                    font.pixelSize: 14
+                    MouseArea {
+                        id: newGroupArea
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            groupPopup.targetGroup = ""
+                            groupPopup.open()
+                        }
                     }
                 }
             }
@@ -526,7 +590,9 @@ Item {
                 property string decodeMode: tree.decodeState[camKey] || ""
                 property bool isHeader: modelData.kind === "header"
                 property bool isEmpty: modelData.kind === "empty"
-                height: isHeader ? 34 : (isEmpty ? 34 : 44)
+                property bool isLayout: modelData.kind === "layout"
+                property bool isLayoutEmpty: modelData.kind === "layoutEmpty"
+                height: isHeader ? 34 : ((isEmpty || isLayoutEmpty || isLayout) ? 34 : 44)
 
                 // ---- Section header ----
                 Rectangle {
@@ -594,7 +660,7 @@ Item {
 
                 // ---- Camera row ----
                 Rectangle {
-                    visible: !row.isHeader && !row.isEmpty
+                    visible: !row.isHeader && !row.isEmpty && !row.isLayout && !row.isLayoutEmpty
                     anchors.fill: parent
                     radius: 4
                     color: (modelData.id === tree.selectedCameraId)
@@ -754,9 +820,63 @@ Item {
                     }
                 }
 
+                // ---- Layout row ----
+                Rectangle {
+                    visible: row.isLayout
+                    anchors.fill: parent
+                    radius: 4
+                    color: modelData.selected ? nx.selected
+                           : (layoutRowHover.hovered ? nx.surfaceHover : "transparent")
+
+                    Image {
+                        id: layoutIcon
+                        anchors.left: parent.left
+                        anchors.leftMargin: 32
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 16
+                        height: 16
+                        source: "qrc:/app/assets/icons/nx/fullscreen.svg"
+                        fillMode: Image.PreserveAspectFit
+                        opacity: 0.8
+                    }
+
+                    Text {
+                        anchors.left: layoutIcon.right
+                        anchors.leftMargin: 10
+                        anchors.right: parent.right
+                        anchors.rightMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: modelData.name || ""
+                        color: nx.text
+                        font.pixelSize: 14
+                        elide: Text.ElideRight
+                    }
+
+                    HoverHandler { id: layoutRowHover }
+
+                    TapHandler {
+                        acceptedButtons: Qt.LeftButton
+                        onTapped: tree.navigate("loadLayout:" + modelData.name)
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.RightButton
+                        z: 10
+                        onClicked: function(mouse) {
+                            layoutMenu.layoutName = modelData.name
+                            var p = row.mapToItem(tree, mouse.x, mouse.y)
+                            layoutMenu.x = Math.max(0, Math.min(p.x, tree.width - layoutMenu.width))
+                            layoutMenu.y = Math.max(0, Math.min(p.y + row.height,
+                                                                 tree.height - layoutMenu.height))
+                            layoutMenu.open()
+                        }
+                    }
+                }
+
                 // ---- Empty state ----
                 Text {
-                    visible: row.isEmpty
+                    visible: row.isEmpty || row.isLayoutEmpty
                     anchors.centerIn: parent
                     text: modelData.text || ""
                     color: nx.textMuted
@@ -768,8 +888,6 @@ Item {
 
     // ------------------------------------------------------------------
     // Camera status (live signal driven)
-    // A configured camera is shown as online until a stream reports a
-    // failure; only then is it marked offline.
     // ------------------------------------------------------------------
     property var onlineState: ({})
     property var decodeState: ({})
@@ -827,179 +945,212 @@ Item {
     }
 
     // ------------------------------------------------------------------
-    // Menus
+    // Menus (all Popup-based)
     // ------------------------------------------------------------------
-    Menu {
+
+    // Camera right-click menu
+    Popup {
         id: cameraMenu
         property string cameraId: ""
-        title: cameraId
-        topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
-
-        LargeMenuItem {
-            text: "Open fullscreen"
-            onTriggered: tree.cameraFullscreenRequested(cameraMenu.cameraId)
-        }
-        LargeMenuItem {
-            text: isFavorite(cameraMenu.cameraId) ? "Remove from Favorites" : "Add to Favorites"
-            onTriggered: toggleFavorite(cameraMenu.cameraId)
+        width: 260
+        height: cameraMenuCol.height + 20
+        padding: 10
+        background: Rectangle {
+            color: "#2A2A2A"
+            border.color: "#444444"
+            border.width: 1
+            radius: 6
         }
 
-        LargeMenuItem {
-            text: "Add to group"
-            onTriggered: {
-                assignMenu.x = cameraMenu.x + cameraMenu.width - 8
-                assignMenu.y = cameraMenu.y
-                assignMenu.open()
+        Column {
+            id: cameraMenuCol
+            spacing: 4
+
+            MenuRow {
+                text: "Open fullscreen"
+                onClicked: { cameraMenu.close(); tree.cameraFullscreenRequested(cameraMenu.cameraId) }
             }
-        }
-
-        LargeMenuItem {
-            text: "Remove from group"
-            onTriggered: {
-                unassignMenu.x = cameraMenu.x + cameraMenu.width - 8
-                unassignMenu.y = cameraMenu.y
-                unassignMenu.open()
+            MenuRow {
+                text: isFavorite(cameraMenu.cameraId) ? "Remove from Favorites" : "Add to Favorites"
+                onClicked: { cameraMenu.close(); toggleFavorite(cameraMenu.cameraId) }
             }
-        }
-
-        MenuSeparator {}
-        LargeMenuItem {
-            text: "Edit Camera"
-            onTriggered: tree.navigate("editCamera:" + cameraMenu.cameraId)
-        }
-        LargeMenuItem {
-            text: "Remove Camera"
-            onTriggered: tree.requestRemoveCamera(cameraMenu.cameraId)
+            MenuRow {
+                text: "Add to group"
+                onClicked: {
+                    assignMenu.cameraId = cameraMenu.cameraId
+                    assignMenu.x = cameraMenu.x
+                    assignMenu.y = cameraMenu.y + cameraMenu.height
+                    cameraMenu.close()
+                    assignMenu.open()
+                }
+            }
+            MenuRow {
+                text: "Remove from group"
+                onClicked: {
+                    unassignMenu.cameraId = cameraMenu.cameraId
+                    unassignMenu.x = cameraMenu.x
+                    unassignMenu.y = cameraMenu.y + cameraMenu.height
+                    cameraMenu.close()
+                    unassignMenu.open()
+                }
+            }
+            MenuSep {}
+            MenuRow {
+                text: "Edit Camera"
+                onClicked: { cameraMenu.close(); tree.navigate("editCamera:" + cameraMenu.cameraId) }
+            }
+            MenuRow {
+                text: "Remove Camera"
+                onClicked: { cameraMenu.close(); tree.requestRemoveCamera(cameraMenu.cameraId) }
+            }
         }
     }
 
-    Menu {
+    // "Add to group" dynamic menu
+    Popup {
         id: assignMenu
-        title: "Add to group"
-        topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
-        onAboutToShow: {
-            clearDynamic(assignMenu)
-            var names = groupOrder
-            for (var i = 0; i < names.length; i++) {
-                assignMenu.addItem(assignItem.createObject(null, {
-                    cameraId: cameraMenu.cameraId,
-                    groupName: names[i]
-                }))
+        property string cameraId: ""
+        width: 260
+        height: assignCol.height + 20
+        padding: 10
+        background: Rectangle {
+            color: "#2A2A2A"
+            border.color: "#444444"
+            border.width: 1
+            radius: 6
+        }
+
+        Column {
+            id: assignCol
+            spacing: 4
+
+            Repeater {
+                model: groupOrder
+                MenuRow {
+                    text: modelData
+                    onClicked: { assignMenu.close(); assignToGroup(assignMenu.cameraId, modelData) }
+                }
             }
-            assignMenu.addItem(newGroupItem.createObject(null, {
-                cameraId: cameraMenu.cameraId
-            }))
+            MenuRow {
+                text: "New group..."
+                onClicked: {
+                    assignMenu.close()
+                    groupPopup.targetGroup = ""
+                    groupPopup.pendingCameraId = assignMenu.cameraId
+                    groupPopup.open()
+                }
+            }
         }
     }
 
-    Menu {
+    // "Remove from group" dynamic menu
+    Popup {
         id: unassignMenu
-        title: "Remove from group"
-        topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
-        onAboutToShow: {
-            clearDynamic(unassignMenu)
-            var names = groupsForCamera(cameraMenu.cameraId)
-            for (var i = 0; i < names.length; i++) {
-                unassignMenu.addItem(unassignItem.createObject(null, {
-                    cameraId: cameraMenu.cameraId,
-                    groupName: names[i]
-                }))
+        property string cameraId: ""
+        width: 260
+        height: unassignCol.height + 20
+        padding: 10
+        background: Rectangle {
+            color: "#2A2A2A"
+            border.color: "#444444"
+            border.width: 1
+            radius: 6
+        }
+
+        Column {
+            id: unassignCol
+            spacing: 4
+
+            Repeater {
+                model: groupsForCamera(unassignMenu.cameraId)
+                MenuRow {
+                    text: modelData
+                    onClicked: { unassignMenu.close(); removeFromGroup(unassignMenu.cameraId, modelData) }
+                }
             }
         }
     }
 
-    function clearDynamic(menu) {
-        while (menu.count > 0) {
-            var item = menu.takeItem(0)
-            if (item)
-                item.destroy()
+    // Layout right-click menu
+    Popup {
+        id: layoutMenu
+        property string layoutName: ""
+        width: 240
+        height: layoutMenuCol.height + 20
+        padding: 10
+        background: Rectangle {
+            color: "#2A2A2A"
+            border.color: "#444444"
+            border.width: 1
+            radius: 6
         }
-    }
 
-    Component {
-        id: assignItem
-        MenuItem {
-            implicitWidth: 240
-            implicitHeight: 50
-            contentItem: Text {
-                text: parent.text
-                color: parent.hovered ? "#FFFFFF" : nx.text
-                font.pixelSize: 17
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: parent.hovered ? nx.accent : "transparent"
-            }
-            property string cameraId: ""
-            property string groupName: ""
-            text: groupName
-            onTriggered: assignToGroup(cameraId, groupName)
-        }
-    }
+        Column {
+            id: layoutMenuCol
+            spacing: 4
 
-    Component {
-        id: unassignItem
-        MenuItem {
-            implicitWidth: 240
-            implicitHeight: 50
-            contentItem: Text {
-                text: parent.text
-                color: parent.hovered ? "#FFFFFF" : nx.text
-                font.pixelSize: 17
-                verticalAlignment: Text.AlignVCenter
+            MenuRow {
+                text: "Load"
+                onClicked: {
+                    layoutMenu.close()
+                    tree.navigate("loadLayout:" + layoutMenu.layoutName)
+                }
             }
-            background: Rectangle {
-                color: parent.hovered ? nx.accent : "transparent"
+            MenuRow {
+                text: "Overwrite with current grid"
+                onClicked: {
+                    layoutMenu.close()
+                    tree.navigate("saveLayoutAs:" + layoutMenu.layoutName)
+                }
             }
-            property string cameraId: ""
-            property string groupName: ""
-            text: groupName
-            onTriggered: removeFromGroup(cameraId, groupName)
-        }
-    }
-
-    Component {
-        id: newGroupItem
-        MenuItem {
-            implicitWidth: 240
-            implicitHeight: 50
-            contentItem: Text {
-                text: parent.text
-                color: parent.hovered ? "#FFFFFF" : nx.text
-                font.pixelSize: 17
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: parent.hovered ? nx.accent : "transparent"
-            }
-            property string cameraId: ""
-            text: "New group..."
-            onTriggered: {
-                groupPopup.targetGroup = ""
-                groupPopup.pendingCameraId = cameraId
-                groupPopup.open()
+            MenuRow {
+                text: "Delete"
+                onClicked: {
+                    layoutMenu.close()
+                    tree.navigate("deleteLayout:" + layoutMenu.layoutName)
+                }
             }
         }
     }
 
-    Menu {
+    // Group header right-click menu
+    Popup {
         id: groupHeaderMenu
         property string groupName: ""
-        topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
-        LargeMenuItem {
-            text: "Rename group"
-            onTriggered: {
-                groupPopup.targetGroup = groupHeaderMenu.groupName
-                groupPopup.pendingCameraId = ""
-                groupPopup.open()
-            }
+        width: 260
+        height: groupHeaderCol.height + 20
+        padding: 10
+        background: Rectangle {
+            color: "#2A2A2A"
+            border.color: "#444444"
+            border.width: 1
+            radius: 6
         }
-        LargeMenuItem {
-            text: "Delete group"
-            onTriggered: deleteGroup(groupHeaderMenu.groupName)
+
+        Column {
+            id: groupHeaderCol
+            spacing: 4
+
+            MenuRow {
+                text: "Rename group"
+                onClicked: {
+                    groupHeaderMenu.close()
+                    groupPopup.targetGroup = groupHeaderMenu.groupName
+                    groupPopup.pendingCameraId = ""
+                    groupPopup.open()
+                }
+            }
+            MenuRow {
+                text: "Delete group"
+                onClicked: {
+                    groupHeaderMenu.close()
+                    deleteGroup(groupHeaderMenu.groupName)
+                }
+            }
         }
     }
 
+    // Group name dialog
     Popup {
         id: groupPopup
         modal: true
@@ -1114,4 +1265,4 @@ Item {
             }
         }
     }
-}
+}   

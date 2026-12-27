@@ -203,7 +203,7 @@ WSL is useful for compiling; UDP discovery often fails under WSL NAT — use man
 Detailed guides live in [`docs/`](docs/README.md):
 
 - [Setup guide](docs/SETUP.md) — installation and first-time connection on Windows/Linux
-- [What's new in 1.1.0](docs/FEATURES_1.1.0.md) — new features and behavior
+- [What's new in 1.1.1](docs/FEATURES_1.1.1.md) — new features and behavior
 - [Troubleshooting & FAQ](docs/TROUBLESHOOTING.md) — common problems and fixes
 - [Building from source](docs/BUILDING.md) — Windows, Linux, and packaging notes
 

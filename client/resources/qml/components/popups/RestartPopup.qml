@@ -1,37 +1,36 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
+import QtQuick.Window 2.15
 
-Item {
+ApplicationWindow {
     id: restartPopup
-    anchors.fill: parent
-    visible: false
-    z: 2000000
+    objectName: "RestartPopup"
 
+    width: 600
+    height: 300
+    title: "Frigate Restarting"
+    color: "#111111"
+    visible: false
+
+    property var mainWindow
     property var frigateRef
 
+    x: mainWindow ? mainWindow.x + (mainWindow.width - width) / 2 : Screen.width / 2 - width / 2
+    y: mainWindow ? mainWindow.y + (mainWindow.height - height) / 2 : Screen.height / 2 - height / 2
+
     function open() {
-        visible = true
-        z = 2000000
+        show()
+        if (typeof requestActivate === "function")
+            requestActivate()
     }
 
     function close() {
-        visible = false
+        hide()
     }
 
-    Rectangle {
+    Item {
         anchors.fill: parent
-        color: "#000000DD"
-    }
-
-    Rectangle {
-        width: 600
-        height: 300
-        radius: 12
-        color: "#111"
-        border.color: "#444"
-        border.width: 1
-        anchors.centerIn: parent
 
         ColumnLayout {
             anchors.fill: parent

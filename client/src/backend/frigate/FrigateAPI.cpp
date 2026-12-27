@@ -13,6 +13,9 @@
 #include <QNetworkAccessManager>
 #include <QNetworkRequest>
 #include <QNetworkReply>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
 #include <QFile>
 #include <QUrl>
 
@@ -25,6 +28,8 @@ FrigateAPI::FrigateAPI(QObject* parent)
     m_playback      = new FrigatePlayback(this);
     m_onvif         = new FrigateOnvif(this);
     m_exportNet     = new AuthNetworkAccessManager(this);
+    m_usersNet      = new AuthNetworkAccessManager(this);
+    HttpAuth::install(m_usersNet, this);
 
     connect(m_cameraManager, &FrigateCameraManager::camerasLoaded,
             this, &FrigateAPI::camerasLoaded);
@@ -80,6 +85,8 @@ FrigateAPI::FrigateAPI(QObject* parent)
             this, &FrigateAPI::recordingsRefreshFinished);
     connect(m_timeline, &FrigateTimeline::eventsLoaded,
             this, &FrigateAPI::eventsLoaded);
+    connect(m_timeline, &FrigateTimeline::recentEventsLoaded,
+            this, &FrigateAPI::recentEventsLoaded);
     connect(m_timeline, &FrigateTimeline::motionActivityLoaded,
             this, &FrigateAPI::motionActivityLoaded);
     connect(m_timeline, &FrigateTimeline::recordingDaysLoaded,
@@ -87,6 +94,8 @@ FrigateAPI::FrigateAPI(QObject* parent)
 
     connect(m_playback, &FrigatePlayback::playbackPositionChanged,
             this, &FrigateAPI::playbackPositionChanged);
+    connect(m_playback, &FrigatePlayback::playbackFramePts,
+            this, &FrigateAPI::playbackFramePts);
     connect(m_playback, &FrigatePlayback::playbackStarted,
             this, &FrigateAPI::playbackStarted);
     connect(m_playback, &FrigatePlayback::playbackStopped,
@@ -119,6 +128,8 @@ FrigateAPI::FrigateAPI(QObject* parent)
 
     connect(m_cameraManager, &FrigateCameraManager::moduleInformationReceived,
             this, &FrigateAPI::moduleInformationReceived);
+    connect(m_cameraManager, &FrigateCameraManager::restartStatusResult,
+            this, &FrigateAPI::restartStatusResult);
 }
 
 FrigateAPI::~FrigateAPI()
@@ -181,9 +192,11 @@ void FrigateAPI::addCamera(const QString& id, const QString& mainUrl, const QStr
     m_cameraManager->addCamera(id, mainUrl, subUrl, record);
 }
 
-void FrigateAPI::editCamera(const QString& id, const QString& url)
+void FrigateAPI::editCamera(const QString& id,
+                            const QString& url,
+                            const QString& subUrl)
 {
-    m_cameraManager->editCamera(id, url);
+    m_cameraManager->editCamera(id, url, subUrl);
 }
 
 void FrigateAPI::removeCamera(const QString& id)
@@ -312,6 +325,11 @@ void FrigateAPI::loadEventsRange(const QString& cameraId, qint64 afterSec, qint6
     m_timeline->loadEventsRange(cameraId, afterSec, beforeSec);
 }
 
+void FrigateAPI::pollRecentEvents(qint64 afterSec, qint64 beforeSec)
+{
+    m_timeline->pollRecentEvents(afterSec, beforeSec);
+}
+
 void FrigateAPI::loadMotionActivityRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec)
 {
     m_timeline->loadMotionActivityRange(cameraId, afterSec, beforeSec);
@@ -385,6 +403,11 @@ void FrigateAPI::stopPlayback(const QString& cameraId)
 void FrigateAPI::loadModuleInformation()
 {
     m_cameraManager->loadModuleInformation();
+}
+
+void FrigateAPI::checkRestartStatus()
+{
+    m_cameraManager->checkRestartStatus();
 }
 
 void FrigateAPI::testRtsp(const QString& url)
@@ -469,6 +492,11 @@ int FrigateAPI::cameraBitrateKbps(const QString& cameraName, bool fullscreen) co
     return m_streamManager ? m_streamManager->cameraBitrateKbps(cameraName, fullscreen) : 0;
 }
 
+qint64 FrigateAPI::cameraLastFrameAgeMs(const QString& cameraName, bool fullscreen) const
+{
+    return m_streamManager ? m_streamManager->cameraLastFrameAgeMs(cameraName, fullscreen) : -1;
+}
+
 QString FrigateAPI::cameraCodec(const QString& cameraName, bool fullscreen) const
 {
     return m_streamManager ? m_streamManager->cameraCodec(cameraName, fullscreen) : QString();
@@ -547,6 +575,153 @@ void FrigateAPI::cancelExport()
         QFile::remove(path);
 
     finishExport(false, QStringLiteral("Export cancelled"), QString(), gen);
+}
+
+void FrigateAPI::loadUsers()
+{
+    if (m_server.isEmpty()) {
+        emit usersLoaded(QVariantList());
+        return;
+    }
+
+    QNetworkRequest req(QUrl(m_server + QStringLiteral("/api/users")));
+    req.setRawHeader("X-CSRF-TOKEN", "1");
+    QNetworkReply* reply = m_usersNet->get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        const QByteArray data = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QNetworkReply::NetworkError err = reply->error();
+        const QString errorText = reply->errorString();
+        reply->deleteLater();
+
+        if (err != QNetworkReply::NoError || status >= 400) {
+            emit userOperationResult(false,
+                QStringLiteral("Could not load users (%1): %2").arg(status).arg(errorText));
+            emit usersLoaded(QVariantList());
+            return;
+        }
+
+        const QJsonDocument doc = QJsonDocument::fromJson(data);
+        QVariantList users;
+        if (doc.isArray()) {
+            users = doc.array().toVariantList();
+        } else if (doc.isObject()) {
+            const QJsonValue v = doc.object().value(QStringLiteral("users"));
+            if (v.isArray())
+                users = v.toArray().toVariantList();
+        }
+        emit usersLoaded(users);
+    });
+}
+
+void FrigateAPI::addUser(const QString& username, const QString& password,
+                         const QString& role)
+{
+    if (m_server.isEmpty() || username.trimmed().isEmpty() || password.isEmpty()) {
+        emit userOperationResult(false, QStringLiteral("Username and password are required."));
+        return;
+    }
+
+    QJsonObject body;
+    body.insert(QStringLiteral("username"), username.trimmed());
+    body.insert(QStringLiteral("password"), password);
+    body.insert(QStringLiteral("role"), role.isEmpty() ? QStringLiteral("viewer") : role);
+
+    QNetworkRequest req(QUrl(m_server + QStringLiteral("/api/users")));
+    req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    req.setRawHeader("X-CSRF-TOKEN", "1");
+    QNetworkReply* reply = m_usersNet->post(req, QJsonDocument(body).toJson());
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QNetworkReply::NetworkError err = reply->error();
+        const QByteArray data = reply->readAll();
+        const QString errorText = reply->errorString();
+        reply->deleteLater();
+
+        if (err != QNetworkReply::NoError || status >= 400) {
+            QString detail = QString::fromUtf8(data).trimmed();
+            if (detail.isEmpty())
+                detail = errorText;
+            emit userOperationResult(false,
+                QStringLiteral("Could not add user (%1): %2").arg(status).arg(detail));
+            return;
+        }
+        emit userOperationResult(true, QStringLiteral("User added."));
+        loadUsers();
+    });
+}
+
+void FrigateAPI::deleteUser(const QString& username)
+{
+    if (m_server.isEmpty() || username.trimmed().isEmpty()) {
+        emit userOperationResult(false, QStringLiteral("Username is required."));
+        return;
+    }
+
+    QUrl url(m_server + QStringLiteral("/api/users/") + username.trimmed());
+    QNetworkRequest req(url);
+    req.setRawHeader("X-CSRF-TOKEN", "1");
+    QNetworkReply* reply = m_usersNet->deleteResource(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QNetworkReply::NetworkError err = reply->error();
+        const QByteArray data = reply->readAll();
+        const QString errorText = reply->errorString();
+        reply->deleteLater();
+
+        if (err != QNetworkReply::NoError || status >= 400) {
+            QString detail = QString::fromUtf8(data).trimmed();
+            if (detail.isEmpty())
+                detail = errorText;
+            emit userOperationResult(false,
+                QStringLiteral("Could not delete user (%1): %2").arg(status).arg(detail));
+            return;
+        }
+        emit userOperationResult(true, QStringLiteral("User deleted."));
+        loadUsers();
+    });
+}
+
+void FrigateAPI::loadLabels(bool force)
+{
+    if (m_server.isEmpty())
+        return;
+
+    if (!force && !m_labels.isEmpty()) {
+        emit labelsLoaded(m_labels);
+        return;
+    }
+
+    QNetworkRequest req(QUrl(m_server + QStringLiteral("/api/labels")));
+    QNetworkReply* reply = m_usersNet->get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        const QByteArray data = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QNetworkReply::NetworkError err = reply->error();
+        reply->deleteLater();
+
+        if (err != QNetworkReply::NoError || status >= 400)
+            return;
+
+        const QJsonDocument doc = QJsonDocument::fromJson(data);
+        QStringList labels;
+        if (doc.isArray()) {
+            const QJsonArray arr = doc.array();
+            for (const QJsonValue& v : arr) {
+                const QString s = v.toString().trimmed();
+                if (!s.isEmpty() && !labels.contains(s, Qt::CaseInsensitive))
+                    labels.append(s);
+            }
+        }
+        labels.sort(Qt::CaseInsensitive);
+        m_labels = labels;
+        emit labelsLoaded(m_labels);
+    });
+}
+
+QStringList FrigateAPI::getLabels() const
+{
+    return m_labels;
 }
 
 void FrigateAPI::exportClip(const QString& cameraId, qint64 startSec, qint64 endSec,

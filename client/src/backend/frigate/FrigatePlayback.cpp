@@ -750,6 +750,10 @@ void FrigatePlayback::startUrlWorker(const QString& cameraId, int gen, const QSt
     // CameraVideoItem consumes AVFrame directly; skip a duplicate QImage
     // conversion for every recorded-clip frame.
     worker->setEmitRgb(false);
+    // A new worker is created for each clip/hour rollover. Reapply the
+    // session's transport state so pause and speed survive the switch.
+    worker->setPlaybackSpeed(m_playbackSpeedByCamera.value(cameraId, 1.0));
+    worker->setPaused(m_playbackPausedByCamera.value(cameraId, false));
     if (startOffsetSec > 0)
         worker->setStartOffsetSec(startOffsetSec);
 
@@ -761,6 +765,26 @@ void FrigatePlayback::startUrlWorker(const QString& cameraId, int gen, const QSt
             return;
         emit cameraOnline(cameraId);
         emit playbackStarted(cameraId);
+    }, Qt::QueuedConnection);
+
+    connect(worker, &FFmpegWorker::playbackFramePts, this,
+            [this, cameraId](qint64 ptsMs) {
+        // Anchor on the first frame of a seek, or when a new clip restarts
+        // PTS from a lower value. Keep currentPosition() at real media time.
+        if (m_positionAnchorPtsMs.value(cameraId, -1) < 0
+                || ptsMs < m_lastFramePtsMs.value(cameraId, -1)) {
+            m_positionAnchorPtsMs[cameraId] = ptsMs;
+            m_positionAnchorMs[cameraId] = m_playbackPositionByCamera.value(cameraId, 0);
+        }
+        m_lastFramePtsMs[cameraId] = ptsMs;
+        const qint64 pos = m_positionAnchorMs.value(cameraId, 0)
+                           + (ptsMs - m_positionAnchorPtsMs.value(cameraId, 0));
+        if (pos > 0)
+            m_playbackPositionByCamera[cameraId] = pos;
+
+        // Deliberately do not emit playbackPositionChanged here: QML uses that
+        // signal to reset its own PTS anchor on seeks.
+        emit playbackFramePts(cameraId, ptsMs);
     }, Qt::QueuedConnection);
 
     connect(worker, &FFmpegWorker::openInputFailed, this,
@@ -991,6 +1015,18 @@ void FrigatePlayback::startPlayback(const QString& cameraId, qint64 timestampMs)
         return;
     }
 
+    // Every seek resumes at 1x, including the early-return paths below. Apply
+    // to the existing worker too — an in-flight clip can be reused without
+    // creating a new one, and a paused worker would otherwise stay paused.
+    m_playbackPausedByCamera[cameraId] = false;
+    m_playbackSpeedByCamera[cameraId] = 1.0;
+    m_positionAnchorPtsMs[cameraId] = -1;
+    m_lastFramePtsMs[cameraId] = -1;
+    if (FFmpegWorker* worker = m_playbackWorkers.value(cameraId, nullptr)) {
+        worker->setPaused(false);
+        worker->setPlaybackSpeed(1.0);
+    }
+
     const qint64 wall = QDateTime::currentMSecsSinceEpoch();
     if (m_lastSeekMs.contains(cameraId) && (wall - m_lastSeekMs.value(cameraId) < 50))
         return;
@@ -1211,6 +1247,11 @@ void FrigatePlayback::endPlaybackSession(const QString& cameraId)
     cancelCameraSegmentClips(cameraId);
     m_playbackActiveByCamera.remove(cameraId);
     m_playbackEndSecByCamera.remove(cameraId);
+    m_playbackPausedByCamera.remove(cameraId);
+    m_playbackSpeedByCamera.remove(cameraId);
+    m_positionAnchorMs.remove(cameraId);
+    m_positionAnchorPtsMs.remove(cameraId);
+    m_lastFramePtsMs.remove(cameraId);
 }
 
 qint64 FrigatePlayback::currentPosition(const QString& cameraId) const
@@ -1220,6 +1261,7 @@ qint64 FrigatePlayback::currentPosition(const QString& cameraId) const
 
 void FrigatePlayback::setPlaybackPaused(const QString& cameraId, bool paused)
 {
+    m_playbackPausedByCamera[cameraId] = paused;
     FFmpegWorker* worker = m_playbackWorkers.value(cameraId, nullptr);
     if (worker)
         worker->setPaused(paused);
@@ -1227,9 +1269,11 @@ void FrigatePlayback::setPlaybackPaused(const QString& cameraId, bool paused)
 
 void FrigatePlayback::setPlaybackSpeed(const QString& cameraId, double speed)
 {
+    const double s = speed > 0 ? speed : 1.0;
+    m_playbackSpeedByCamera[cameraId] = s;
     FFmpegWorker* worker = m_playbackWorkers.value(cameraId, nullptr);
     if (worker)
-        worker->setPlaybackSpeed(speed);
+        worker->setPlaybackSpeed(s);
 }
 
 void FrigatePlayback::switchToLive(const QString& cameraId)

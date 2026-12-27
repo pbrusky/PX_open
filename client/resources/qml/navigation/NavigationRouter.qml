@@ -70,7 +70,7 @@ Item {
                     {
                         frigateRef: frigateRef,
                         popupManager: popupManager,
-                        configType: "frigate"
+                        initialTab: "frigate"
                     }
                 )
             }
@@ -84,7 +84,21 @@ Item {
                     {
                         frigateRef: frigateRef,
                         popupManager: popupManager,
-                        configType: "go2rtc"
+                        initialTab: "go2rtc"
+                    }
+                )
+            }
+            return true
+        }
+
+        if (page === "users") {
+            if (popupManager) {
+                popupManager.openPopup(
+                    "qrc:/app/resources/qml/components/popups/ConfigEditorPopup.qml",
+                    {
+                        frigateRef: frigateRef,
+                        popupManager: popupManager,
+                        initialTab: "users"
                     }
                 )
             }
@@ -173,7 +187,9 @@ Item {
                         frigateRef: frigateRef,
                         cameraId: cam.id,
                         cameraName: cam.name || "",
-                        rtspUrl: rtsp,
+                        rtspUrl: cam.subUrl || rtsp,
+                        mainUrl: cam.mainUrl || rtsp,
+                        subUrl: cam.subUrl || rtsp,
                         username: user,
                         password: pass,
                         popupManager: popupManager

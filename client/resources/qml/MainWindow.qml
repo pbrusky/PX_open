@@ -43,6 +43,7 @@ ApplicationWindow {
     property string selectedCameraId: ""
     property string pendingRemoveCameraId: ""
     property string serverName: ""
+    property string systemId: ""
     property string _fullscreenCameraKey: ""
     property string _timelinePrefetchCam: ""
 
@@ -215,8 +216,8 @@ ApplicationWindow {
         isStartupPage: contentLoader.item && contentLoader.item.objectName === "StartupPage"
         isCameraPage: mainWindow.onServerView
         serverName: mainWindow.serverName
-        onAboutRequested: popupManager.openPopup("qrc:/app/resources/qml/components/popups/AboutPopup.qml", { mainWindow: mainWindow, popupManager: popupManager })
-        onSettingsRequested: popupManager.openPopup("qrc:/app/resources/qml/components/popups/SettingsPopup.qml", { mainWindow: mainWindow })
+        onAboutRequested: popupManager.openPopup("qrc:/app/resources/qml/components/popups/AboutWindow.qml", { mainWindow: mainWindow, popupManager: popupManager })
+        onSettingsRequested: popupManager.openPopup("qrc:/app/resources/qml/components/popups/SettingsPopup.qml", { mainWindow: mainWindow, frigateRef: frigateRef })
         onDisconnectRequested: session.disconnectFromServer()
         onExitRequested: Qt.quit()
         onMinimizeRequested: {
@@ -242,12 +243,12 @@ ApplicationWindow {
         x: collapsed ? -width : 0
         Behavior on x { NumberAnimation { duration: 200; easing.type: Easing.InOutQuad } }
         visible: mainWindow.onServerView && !mainWindow.cameraFullscreenActive
-        cameraList: mainWindow.cameraList; selectedCameraId: mainWindow.selectedCameraId; serverName: mainWindow.serverName
+        cameraList: mainWindow.cameraList; selectedCameraId: mainWindow.selectedCameraId; serverName: mainWindow.serverName; systemId: mainWindow.systemId
         onCameraSelected: function(cameraId) { mainWindow.selectedCameraId = cameraId }
         onRequestRemoveCamera: function(id) { mainWindow.pendingRemoveCameraId = id; var host = (mainWindow.onServerView) ? contentLoader.item : null; popupManager.openPopup("qrc:/app/resources/qml/components/popups/RemoveCameraPopup.qml", { frigateRef: frigateRef, cameraId: id, popupManager: popupManager, gridHost: host }) }
         onCameraDropped: function(x, y, cameraName) { if (mainWindow.dropHandler) mainWindow.dropHandler.dropCamera(x, y, cameraName) }
         onNavigate: function(page) { nav.handle(page) }
-        onCameraStatusRequested: popupManager.openPopup("qrc:/app/resources/qml/components/popups/CameraStatusPopup.qml", { mainWindow: mainWindow, frigateRef: frigateRef })
+        onCameraHealthRequested: popupManager.openPopup("qrc:/app/resources/qml/components/popups/CameraHealthPopup.qml", { mainWindow: mainWindow, frigateRef: frigateRef })
     }
 
     Rectangle {
@@ -258,6 +259,12 @@ ApplicationWindow {
         Image { anchors.centerIn: parent; width: 16; height: 16; source: sidebarWrapper.collapsed ? "qrc:/app/assets/icons/nx/arrow-right.svg" : "qrc:/app/assets/icons/nx/arrow-left.svg"; fillMode: Image.PreserveAspectFit }
         MouseArea { id: sidebarArrowArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: sidebarWrapper.collapsed = !sidebarWrapper.collapsed }
         visible: !topbar.isStartupPage && !mainWindow.cameraFullscreenActive
+    }
+
+    EventNotifications {
+        id: eventNotifications
+        frigateRef: mainWindow.frigateRef
+        mainWindow: mainWindow
     }
 
     EventList {
@@ -292,6 +299,6 @@ ApplicationWindow {
     }
 
     PopupManager { id: popupManager; anchors.fill: parent; z: 999999 }
-    RestartPopup { id: restartPopup; anchors.fill: parent; frigateRef: mainWindow.frigateRef; visible: false; z: 2000000 }
+    RestartPopup { id: restartPopup; mainWindow: mainWindow; frigateRef: mainWindow.frigateRef; visible: false }
     Loader { id: connectionsLoader; source: "qrc:/app/resources/qml/MainWindowConnections.qml"; asynchronous: false; visible: false; onLoaded: { var c = connectionsLoader.item; c.mainWindow = mainWindow; c.frigateRef = frigateRef; c.topbar = topbar; c.sidebarWrapper = sidebarWrapper; c.contentLoader = contentLoader; c.restartPopup = restartPopup; c.frigatePollTimer = frigatePollTimer; c.popupManager = popupManager } }
 }

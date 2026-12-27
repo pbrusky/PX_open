@@ -1,18 +1,72 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
+import QtQuick.Window 2.15
 import QtCore
 import PxOpen 1.0
 
-Item {
+ApplicationWindow {
     id: settingsPopup
     objectName: "SettingsPopup"
 
+    width: 600
+    height: 500
+    title: "Settings"
+    color: NxStyle.surfaceAlt
+
     property var mainWindow
+    property var frigateRef
+    property var serverLabels: []
     property var logServiceObj: (typeof logService !== "undefined") ? logService : null
+    property bool _closing: false
+    property bool _restoringLabel: false
     signal closeRequested()
 
-    Component.onCompleted: { if (logServiceObj) logServiceObj.refreshLogSize() }
+    function restoreNotificationLabel() {
+        var saved = appSettings.eventNotificationLabel || ""
+        _restoringLabel = true
+        if (!saved) {
+            notificationLabelCombo.currentIndex = 0
+        } else {
+            var idx = notificationLabelCombo.find(saved)
+            if (idx >= 0)
+                notificationLabelCombo.currentIndex = idx
+            else {
+                notificationLabelCombo.currentIndex = -1
+                notificationLabelCombo.editText = saved
+            }
+        }
+        _restoringLabel = false
+    }
+
+    x: mainWindow ? mainWindow.x + (mainWindow.width - width) / 2 : Screen.width / 2 - width / 2
+    y: mainWindow ? mainWindow.y + (mainWindow.height - height) / 2 : Screen.height / 2 - height / 2
+
+    function handleClosing() {
+        if (_closing)
+            return
+        _closing = true
+        closeRequested()
+    }
+
+    onClosing: handleClosing()
+
+    Connections {
+        target: frigateRef
+        ignoreUnknownSignals: true
+        function onLabelsLoaded(labels) {
+            _restoringLabel = true
+            serverLabels = labels || []
+            Qt.callLater(restoreNotificationLabel)
+        }
+    }
+
+    Component.onCompleted: {
+        if (logServiceObj) logServiceObj.refreshLogSize()
+        restoreNotificationLabel()
+        if (frigateRef && typeof frigateRef.loadLabels === "function")
+            frigateRef.loadLabels()
+    }
 
     Timer {
         interval: 2000
@@ -21,13 +75,13 @@ Item {
         onTriggered: { if (logServiceObj) logServiceObj.refreshLogSize() }
     }
 
-    anchors.fill: parent
-    z: 999999
-
     Settings {
         id: appSettings
         category: "general"
         property bool restoreLastFullscreen: false
+        property bool eventNotificationsEnabled: false
+        property real eventNotificationMinScore: 0.5
+        property string eventNotificationLabel: ""
     }
 
     component CheckRow: RowLayout {
@@ -100,34 +154,9 @@ Item {
         }
     }
 
-    // Dim the rest of the window, like AboutPopup.
-    Rectangle {
-        anchors.fill: parent
-        color: "#000000AA"
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: settingsPopup.closeRequested()
-        }
-    }
-
-    Rectangle {
+    Item {
         id: container
-        width: Math.min(600, settingsPopup.mainWindow ? settingsPopup.mainWindow.width - 40 : 600)
-        height: 500
-        radius: 8
-        color: NxStyle.surfaceAlt
-        border.color: NxStyle.borderStrong
-        border.width: 1
-        anchors.centerIn: parent
-
-        // Absorb clicks on non-interactive parts of the dialog. Without this
-        // shield, clicks on labels, gaps, or the dialog background fall through
-        // to the dimming MouseArea behind it and close the dialog.
-        MouseArea {
-            anchors.fill: parent
-            onClicked: {} // keep the dialog open
-        }
+        anchors.fill: parent
 
         ColumnLayout {
             anchors.fill: parent
@@ -192,6 +221,49 @@ Item {
                             checked: appSettings.restoreLastFullscreen
                             label: "Open last view in fullscreen on startup (Kiosk Mode)"
                             onToggled: appSettings.restoreLastFullscreen = !appSettings.restoreLastFullscreen
+                        }
+
+                        CheckRow {
+                            checked: appSettings.eventNotificationsEnabled
+                            label: "Event notifications"
+                            description: "Show a desktop popup for new Frigate events."
+                            onToggled: appSettings.eventNotificationsEnabled = !appSettings.eventNotificationsEnabled
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                text: "Label filter"
+                                color: NxStyle.text
+                                font.pixelSize: 13
+                            }
+                            ComboBox {
+                                id: notificationLabelCombo
+                                Layout.fillWidth: true
+                                editable: true
+                                model: ["Any label"].concat(serverLabels || [])
+                                onCurrentTextChanged: {
+                                    if (settingsPopup._restoringLabel)
+                                        return
+                                    appSettings.eventNotificationLabel =
+                                        (currentText === "Any label" ? "" : currentText)
+                                }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                text: "Min score"
+                                color: NxStyle.text
+                                font.pixelSize: 13
+                            }
+                            SpinBox {
+                                from: 0
+                                to: 100
+                                value: Math.round(appSettings.eventNotificationMinScore * 100)
+                                onValueChanged: appSettings.eventNotificationMinScore = value / 100
+                            }
                         }
 
                         Item { Layout.fillHeight: true }

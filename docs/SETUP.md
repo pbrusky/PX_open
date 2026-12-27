@@ -2,11 +2,11 @@
 
 ## 1. Install the client
 
-**Windows:** run `PX_Open_Installer_1.1.0.exe`. The installer includes Qt 6.12.1 runtime, FFmpeg 9.1 DLLs, and `ffmpeg.exe`.
+**Windows:** run `PX_Open_Installer_1.1.1.exe`. The installer includes Qt 6.12.1 runtime, FFmpeg 9.1 DLLs, and `ffmpeg.exe`.
 
 **Linux:** install the `.deb`:
 ```bash
-sudo dpkg -i px-open_1.1.0_amd64.deb
+sudo dpkg -i px-open_1.1.1_amd64.deb
 sudo apt-get install -f -y
 /opt/px-open/bin/px-open
 ```
@@ -19,17 +19,17 @@ The Frigate integration module runs alongside Frigate/go2rtc and provides camera
 **Windows:**
 ```cmd
 cd C:\frigate
-python -m PyInstaller --onefile --clean --name PX_Frigate_Server_1.1.0 frigate_server.py
-set PX_OPEN_VERSION=1.1.0
-dist\PX_Frigate_Server_1.1.0.exe
+python -m PyInstaller --onefile --clean --name PX_Frigate_Server_1.1.1 frigate_server.py
+set PX_OPEN_VERSION=1.1.1
+dist\PX_Frigate_Server_1.1.1.exe
 ```
 
 **Linux:**
 ```bash
 cd ~/Frigate
-python3 -m PyInstaller --onefile --clean --name PX_Frigate_Server_1.1.0 frigate_server.py
-export PX_OPEN_VERSION=1.1.0
-./dist/PX_Frigate_Server_1.1.0
+python3 -m PyInstaller --onefile --clean --name PX_Frigate_Server_1.1.1 frigate_server.py
+export PX_OPEN_VERSION=1.1.1
+./dist/PX_Frigate_Server_1.1.1
 ```
 Required Python packages: `psutil`, `PyYAML`, `pyinstaller`, `cryptography` (optional HTTPS), and `requests` (ONVIF scanning). The module reads/writes `config.json` beside the executable; keep the binary and config together.
 
@@ -59,7 +59,7 @@ The manual server dialog also has Test Main / Test Sub buttons; they run the loc
 
 ## 6. Hardware decoding
 
-HW decode is attempted automatically per camera: D3D12VA → D3D11VA → DXVA2 → CUDA → QSV → Vulkan (Windows), VAAPI → CUDA → Vulkan (Linux), then software. Each tile shows a HW/SW badge; the Camera Status popup shows the exact device.
+HW decode is attempted automatically per camera: D3D12VA → D3D11VA → DXVA2 → CUDA → QSV → Vulkan (Windows), VAAPI → CUDA → Vulkan (Linux), then software. Each tile shows a HW/SW badge; the Camera Health window shows the exact device.
 
 If hardware frames cannot be copied to CPU memory, that camera automatically retries in software and is remembered across restarts. Set `PX_HWDEC=software` to force software decoding globally.
 

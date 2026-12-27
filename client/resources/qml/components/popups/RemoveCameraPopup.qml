@@ -1,22 +1,39 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
+import QtQuick.Window 2.15
 
-Item {
+ApplicationWindow {
     id: removePopup
     objectName: "RemoveCameraPopup"
 
-    anchors.fill: parent
-    z: 1
+    width: 360
+    height: 280
+    title: "Remove Camera"
+    color: "#000000"
 
     signal closeRequested()
     signal cameraRemoved()
 
+    property var mainWindow
     property var popupManager
     property var frigateRef: null
     property string cameraId: ""
     property bool closing: false
+    property bool _closing: false
     property var gridHost: null
+
+    x: mainWindow ? mainWindow.x + (mainWindow.width - width) / 2 : Screen.width / 2 - width / 2
+    y: mainWindow ? mainWindow.y + (mainWindow.height - height) / 2 : Screen.height / 2 - height / 2
+
+    function handleClosing() {
+        if (_closing)
+            return
+        _closing = true
+        closeRequested()
+    }
+
+    onClosing: handleClosing()
 
     function forceClose() {
         if (closing)
@@ -49,20 +66,9 @@ Item {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: "#00000099"
-    }
-
-    Rectangle {
+    Item {
         id: container
-        width: 360
-        height: 280
-        radius: 8
-        color: "#000000"
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.verticalCenterOffset: -80
+        anchors.fill: parent
 
         ColumnLayout {
             anchors.fill: parent

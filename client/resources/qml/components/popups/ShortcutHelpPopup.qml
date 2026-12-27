@@ -1,24 +1,34 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
+import QtQuick.Window 2.15
 import PxOpen 1.0
 
-Popup {
+ApplicationWindow {
     id: popup
-    modal: true
-    focus: true
-    anchors.centerIn: parent
+    objectName: "ShortcutHelpPopup"
+
     width: 460
     height: 430
-    padding: 0
+    title: "Keyboard Shortcuts"
+    color: NxStyle.surfaceAlt
+
+    property var mainWindow
+    property bool _closing: false
 
     signal closeRequested()
 
-    background: Rectangle {
-        color: NxStyle.surfaceAlt
-        border.color: NxStyle.borderStrong
-        radius: 8
+    x: mainWindow ? mainWindow.x + (mainWindow.width - width) / 2 : Screen.width / 2 - width / 2
+    y: mainWindow ? mainWindow.y + (mainWindow.height - height) / 2 : Screen.height / 2 - height / 2
+
+    function handleClosing() {
+        if (_closing)
+            return
+        _closing = true
+        closeRequested()
     }
+
+    onClosing: handleClosing()
 
     ColumnLayout {
         anchors.fill: parent

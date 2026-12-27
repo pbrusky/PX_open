@@ -18,6 +18,7 @@ from config import (
     FRIGATE_CONTAINER_NAME,
     FRIGATE_SERVICE_NAME,
     GO2RTC_CONTAINER_NAME,
+    FRIGATE_VERSION,
 )
 from config_sync import sync_config
 
@@ -27,13 +28,59 @@ except Exception:
     FRIGATE_API_BASE = os.environ.get("FRIGATE_API_BASE", "http://127.0.0.1:5000")
 
 
-def backup_file(path):
+def backup_file(path, stamp=None):
     if not path or not os.path.exists(str(path)):
-        return
+        return True  # nothing to back up
     try:
-        shutil.copy2(str(path), f"{path}.bak_{int(time.time())}")
+        backup_path = f"{path}.bak_{stamp or int(time.time() * 1000)}"
+        shutil.copy2(str(path), backup_path)
+        print(f"[backup] Created {backup_path}")
+        return True
     except Exception as e:
         print("[backup] ERROR:", e)
+        return False
+
+
+def mirror_frigate_config():
+    r"""Keep C:\frigate\config\config.yml in sync with the live Frigate config."""
+    try:
+        src = Path(FRIGATE_CONFIG_PATH)
+        if not src.exists():
+            return
+        dest_dir = Path(GO2RTC_CONFIG_PATH).parent / "config"
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = dest_dir / "config.yml"
+        shutil.copy2(src, dest)
+        print(f"[config] Copied {src} → {dest}")
+    except Exception as e:
+        print("[config] Could not mirror config.yml:", e)
+
+
+def backup_configs():
+    """Back up both configs with one shared stamp before changing either."""
+    stamp = int(time.time() * 1000)
+    print(f"[backup] Backing up configs before changes (stamp={stamp})")
+    for path in (GO2RTC_CONFIG_PATH, FRIGATE_CONFIG_PATH):
+        if not backup_file(path, stamp):
+            return False
+
+    # Also keep a copy of the Frigate config in the Frigate config folder
+    # (C:\frigate\config), alongside the config.yml path from config.json.
+    try:
+        src = Path(FRIGATE_CONFIG_PATH)
+        if src.exists():
+            if os.name == "nt":
+                dest_dir = Path(GO2RTC_CONFIG_PATH).parent / "config"
+            else:
+                dest_dir = Path(FRIGATE_CONFIG_PATH).parent
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            dest = dest_dir / f"config.yml.bak_{stamp}"
+            shutil.copy2(src, dest)
+            print(f"[backup] Created {dest}")
+    except Exception as e:
+        print("[backup] ERROR copying config.yml into config folder:", e)
+        return False
+    return True
 
 
 def load_yaml(path):
@@ -221,8 +268,18 @@ def upsert_go2rtc_streams(cam_id, main_url, sub_url):
         print(f"[go2rtc] set streams['{cam_id}_main']")
 
     cfg["streams"] = streams
-    backup_file(GO2RTC_CONFIG_PATH)
     return save_yaml(GO2RTC_CONFIG_PATH, cfg)
+
+
+def _ensure_frigate_base(cfg):
+    """Add required top-level keys without overwriting an existing config."""
+    cfg.setdefault("mqtt", {"enabled": False})
+    cfg.setdefault("detectors", {"cpu1": {"type": "cpu"}})
+    cfg.setdefault("record", {"enabled": False})
+    cfg.setdefault("snapshots", {"enabled": False})
+    cfg.setdefault("cameras", {})
+    cfg.setdefault("version", str(FRIGATE_VERSION or "0.18.3"))
+    return cfg
 
 
 def upsert_frigate_camera(cam_id, main_url, sub_url, record=True):
@@ -230,6 +287,7 @@ def upsert_frigate_camera(cam_id, main_url, sub_url, record=True):
     if not ok:
         print("[frigate] refuse to write — load failed")
         return False
+    cfg = _ensure_frigate_base(cfg)
 
     sub = as_str(sub_url)
     main = as_str(main_url)
@@ -241,8 +299,11 @@ def upsert_frigate_camera(cam_id, main_url, sub_url, record=True):
         main = sub
 
     dual = bool(main and sub and main != sub)
-    detect_path = f"rtsp://127.0.0.1:8554/{cam_id}"
-    record_path = f"rtsp://127.0.0.1:8554/{cam_id}_main" if dual else detect_path
+    # Frigate must read the camera directly. The 127.0.0.1:8554 go2rtc
+    # restream paths only work when Frigate's own go2rtc has those streams;
+    # with a standalone go2rtc they leave the camera offline in the UI.
+    detect_path = sub
+    record_path = main if dual else sub
 
     cameras = cfg.get("cameras")
     if not isinstance(cameras, dict):
@@ -258,8 +319,8 @@ def upsert_frigate_camera(cam_id, main_url, sub_url, record=True):
 
     if dual:
         cam["ffmpeg"]["inputs"] = [
-            {"path": detect_path, "input_args": "preset-rtsp-restream", "roles": ["detect"]},
-            {"path": record_path, "input_args": "preset-rtsp-restream", "roles": ["record"]},
+            {"path": detect_path, "input_args": "preset-rtsp-generic", "roles": ["detect"]},
+            {"path": record_path, "input_args": "preset-rtsp-generic", "roles": ["record"]},
         ]
         cam["live"]["streams"] = {
             "Sub Stream": cam_id,
@@ -269,7 +330,7 @@ def upsert_frigate_camera(cam_id, main_url, sub_url, record=True):
         cam["ffmpeg"]["inputs"] = [
             {
                 "path": detect_path,
-                "input_args": "preset-rtsp-restream",
+                "input_args": "preset-rtsp-generic",
                 "roles": ["detect", "record"],
             }
         ]
@@ -278,26 +339,18 @@ def upsert_frigate_camera(cam_id, main_url, sub_url, record=True):
     cameras[cam_id] = cam
     cfg["cameras"] = cameras
 
-    go2 = cfg.get("go2rtc")
-    if not isinstance(go2, dict):
-        go2 = {}
-    emb = go2.get("streams")
-    if not isinstance(emb, dict):
-        emb = {}
-    emb[cam_id] = sub
-    if dual:
-        emb[f"{cam_id}_main"] = main
-    go2["streams"] = emb
-    cfg["go2rtc"] = go2
+    # Streams belong only in the standalone go2rtc config (written by
+    # upsert_go2rtc_streams). Do not embed them in config.yml as well.
 
     if "record" not in cfg or not isinstance(cfg["record"], dict):
         cfg["record"] = {"enabled": True}
     else:
         cfg["record"]["enabled"] = True
 
-    backup_file(FRIGATE_CONFIG_PATH)
     if not save_yaml(FRIGATE_CONFIG_PATH, cfg):
         return False
+
+    mirror_frigate_config()
 
     print(f"[frigate] upserted camera {cam_id} (dual={dual})")
     return True
@@ -335,6 +388,16 @@ def add_camera(cam_id, main_url="", record=True, sub_url=""):
             "message": "Main or sub RTSP URL required",
         }
 
+    # Back up both configs before touching either one. If this fails, do not
+    # change anything — frigate_server.py only reboots on a successful add.
+    if not backup_configs():
+        return {
+            "event": "cameraAddResult",
+            "status": "error",
+            "ok": False,
+            "message": "Could not back up configs; camera not added",
+        }
+
     go2_ok = upsert_go2rtc_streams(cam_id, main_url, sub_url)
     fr_ok = upsert_frigate_camera(cam_id, main_url, sub_url, record=record)
     ok = go2_ok and fr_ok
@@ -353,16 +416,15 @@ def add_camera(cam_id, main_url="", record=True, sub_url=""):
             "cameraId": cam_id,
         }
 
-    try:
-        force_restart_and_wait()
-    except Exception as e:
-        print(f"[add_camera] restart ERROR: {e}")
-
+    # The HTTP reply is sent immediately; frigate_server.py starts the
+    # container restart in a background thread so the client can show its
+    # restart overlay while the work actually happens.
     print(f"[add_camera] ===== done ok=True camera={cam_id} =====")
     return {
         "event": "cameraAddResult",
         "status": "ok",
         "ok": True,
+        "restarting": True,
         "message": f"Camera {cam_id} added",
         "cameraId": cam_id,
     }

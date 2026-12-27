@@ -143,13 +143,11 @@ def remove_camera(cam_id):
                     shutil.rmtree(folder, ignore_errors=True)
         except: pass
 
-    # 4. Trigger Restart in Background Thread
-    # This prevents the 10054 Connection Reset error
-    threading.Thread(target=_do_docker_restart, daemon=True).start()
-
-    print("[remove_camera] Config updated, restart triggered in background.")
+    # Restart is coordinated by frigate_server.py after the HTTP reply.
+    print("[remove_camera] Config updated.")
     return {
         "event": "cameraRemoveResult",
         "ok": True,
+        "restarting": True,
         "message": f"Camera {cam_id} removed. System is restarting in the background."
     }

@@ -1,6 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
+import "qrc:/app/resources/qml/components"
 
 Item {
     id: root
@@ -17,8 +18,15 @@ Item {
     property var eventsModel: []
     property string statusText: ""
 
-    property string filterLabel: ""
+    property var labelChecked: ({})
+    property var labelOptions: []
     property real filterMinScore: 0
+    property var serverLabels: []
+
+    Component.onCompleted: {
+        if (frigateRef && typeof frigateRef.loadLabels === "function")
+            frigateRef.loadLabels()
+    }
     // Match FrigateTimeline default window (faster first load)
     property int filterHours: 6
 
@@ -34,7 +42,6 @@ Item {
     readonly property color softBorder: "#3A3A44"
 
     // Internal state guards
-    property bool _isRebuildingLabels: false
     property int _refreshGen: 0
 
     clip: true
@@ -42,14 +49,7 @@ Item {
     function cameraForRequest() {
         if (showAllCameras)
             return ""
-        var cam = selectedCameraId && selectedCameraId.length ? selectedCameraId : ""
-        if (cam.length)
-            return cam
-        if (mainWindow && mainWindow.cameraList && mainWindow.cameraList.length) {
-            var c0 = mainWindow.cameraList[0]
-            return (typeof c0 === "string") ? c0 : (c0.id || c0.name || "")
-        }
-        return ""
+        return (selectedCameraId && selectedCameraId.length) ? selectedCameraId : ""
     }
 
     function refresh() {
@@ -85,10 +85,40 @@ Item {
         statusText = "No API"
     }
 
+    function isLabelChecked(lab) {
+        var map = root.labelChecked || ({})
+        return map[lab] !== false
+    }
+
+    function disabledLabelCount() {
+        var map = root.labelChecked || ({})
+        var n = 0
+        for (var k in map) {
+            if (map[k] === false)
+                n++
+        }
+        return n
+    }
+
+    function setLabelChecked(lab, checked) {
+        var next = ({})
+        var old = root.labelChecked || ({})
+        for (var k in old)
+            next[k] = old[k]
+        if (checked)
+            delete next[lab]
+        else
+            next[lab] = false
+        root.labelChecked = next
+    }
+
+    function clearLabelFilters() {
+        root.labelChecked = ({})
+    }
+
     function applyFilters() {
         var src = eventsRaw || []
         var out = []
-        var labelWant = (filterLabel || "").toLowerCase()
 
         for (var i = 0; i < src.length; i++) {
             var row = src[i]
@@ -96,7 +126,7 @@ Item {
                 continue
 
             var label = (row.label !== undefined && row.label !== null) ? ("" + row.label) : "object"
-            if (labelWant.length && label.toLowerCase() !== labelWant)
+            if (!root.isLabelChecked(label))
                 continue
 
             var score = row.score !== undefined ? Number(row.score) : 0
@@ -109,8 +139,10 @@ Item {
         eventsModel = out
         var parts = []
         parts.push(out.length + " of " + src.length)
-        if (filterLabel.length)
-            parts.push(filterLabel)
+        var labs = root.availableLabels()
+        var hidden = root.disabledLabelCount()
+        if (hidden > 0 && labs.length > 0)
+            parts.push((labs.length - hidden) + "/" + labs.length + " types")
         if (filterMinScore > 0)
             parts.push(">=" + Math.round(filterMinScore * 100) + "%")
         parts.push(formatHoursChip(filterHours))
@@ -142,31 +174,19 @@ Item {
             if (lab.length)
                 map[lab] = true
         }
+        var labs = serverLabels || []
+        for (var s = 0; s < labs.length; s++)
+            map["" + labs[s]] = true
         var keys = Object.keys(map)
         keys.sort()
         return keys
     }
 
     function rebuildLabelModel() {
-        root._isRebuildingLabels = true
-        var prev = root.filterLabel
-        labelModel.clear()
-        labelModel.append({ text: "All object types", value: "" })
         var labs = root.availableLabels()
-        var selectIdx = 0
-        for (var i = 0; i < labs.length; i++) {
-            labelModel.append({ text: labs[i], value: labs[i] })
-            if (prev.length && labs[i] === prev)
-                selectIdx = i + 1
-        }
-        Qt.callLater(function() {
-            if (labelCombo.count > 0) {
-                labelCombo.currentIndex = selectIdx
-                if (selectIdx === 0)
-                    root.filterLabel = ""
-            }
-            root._isRebuildingLabels = false
-        })
+        if (labs.join("|") !== root.labelOptions.join("|"))
+            root.labelOptions = labs
+        applyFilters()
     }
 
     function labelColor(name) {
@@ -192,7 +212,7 @@ Item {
             Qt.callLater(refresh)
         }
     }
-    onFilterLabelChanged: applyFilters()
+    onLabelCheckedChanged: applyFilters()
     onFilterMinScoreChanged: applyFilters()
     onFilterHoursChanged: {
         if (root.width >= 20)
@@ -204,23 +224,25 @@ Item {
         ignoreUnknownSignals: true
         enabled: frigateRef !== null && frigateRef !== undefined
 
+        function onLabelsLoaded(labels) {
+            root.serverLabels = labels || []
+            root.rebuildLabelModel()
+        }
+
         function onEventsLoaded(cameraId, list) {
             var rows = list
+            var cam = cameraId
             if ((rows === undefined || rows === null) && cameraId !== undefined && cameraId !== null) {
-                if (typeof cameraId === "object" && cameraId.length !== undefined)
+                if (typeof cameraId === "object" && cameraId.length !== undefined) {
                     rows = cameraId
+                    cam = ""
+                }
             }
+            if (("" + (cam || "")) !== root.cameraForRequest())
+                return
             root.eventsRaw = rows || []
             root.applyFilters()
             root.rebuildLabelModel()
-        }
-    }
-
-    ListModel {
-        id: labelModel
-        Component.onCompleted: {
-            clear()
-            append({ text: "All object types", value: "" })
         }
     }
 
@@ -363,44 +385,27 @@ Item {
             font.bold: true
         }
 
-        ComboBox {
-            id: labelCombo
+        Flow {
+            id: labelFlow
             width: parent.width
-            height: 30
-            model: labelModel
-            textRole: "text"
-            currentIndex: 0
-            font.pixelSize: 12
-            background: Rectangle {
-                color: root.chipIdle
-                radius: 8
-                border.color: root.softBorder
+            height: childrenRect.height
+            spacing: 5
+
+            LabelCheckBox {
+                labelText: "All"
+                checked: root.disabledLabelCount() === 0
+                onToggled: root.clearLabelFilters()
             }
-            contentItem: Text {
-                text: labelCombo.displayText.length
-                      ? labelCombo.displayText
-                      : "All object types"
-                color: "#EEE"
-                font.pixelSize: 12
-                verticalAlignment: Text.AlignVCenter
-                leftPadding: 10
-                elide: Text.ElideRight
-            }
-            onActivated: {
-                if (root._isRebuildingLabels)
-                    return
-                if (currentIndex < 0 || currentIndex >= labelModel.count) {
-                    root.filterLabel = ""
-                    return
+
+            Repeater {
+                model: root.labelOptions
+                LabelCheckBox {
+                    property string lab: modelData
+                    labelText: lab
+                    checked: root.isLabelChecked(lab)
+                    accentColor: root.labelColor(lab)
+                    onToggled: root.setLabelChecked(lab, !checked)
                 }
-                var item = labelModel.get(currentIndex)
-                root.filterLabel = item ? (item.value || "") : ""
-            }
-            Component.onCompleted: {
-                if (labelModel.count === 0)
-                    labelModel.append({ text: "All object types", value: "" })
-                currentIndex = 0
-                root.filterLabel = ""
             }
         }
 
@@ -536,7 +541,11 @@ Item {
                 readonly property real evScore: row && row.score !== undefined ? Number(row.score) : 0
                 readonly property color accentCol: root.labelColor(evLabel)
 
+                property bool thumbFailed: false
+
                 readonly property string thumbUrl: {
+                    if (thumbFailed)
+                        return ""
                     if (row && row.thumbnail) {
                         var t = "" + row.thumbnail
                         if (t.indexOf("data:") === 0 || t.indexOf("http") === 0)
@@ -602,6 +611,10 @@ Item {
                             cache: true
                             sourceSize.width: 200
                             sourceSize.height: 112
+                            onStatusChanged: {
+                                if (status === Image.Error)
+                                    rowRect.thumbFailed = true
+                            }
                         }
 
                         Text {

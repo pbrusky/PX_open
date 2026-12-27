@@ -9,6 +9,7 @@
         <file>resources/qml/MainWindow.qml</file>
         <file>resources/qml/MainWindowConnections.qml</file>
         <file>resources/qml/EventList.qml</file>
+        <file>resources/qml/components/EventNotifications.qml</file>
         <file>resources/qml/ShortcutManager.qml</file>
         <file>resources/qml/ShortcutBindings.qml</file>
 
@@ -31,6 +32,7 @@
 
         <!-- Components -->
         <file>resources/qml/components/NxStyle.qml</file>
+        <file>resources/qml/components/LabelCheckBox.qml</file>
         <file>resources/qml/components/CameraTree.qml</file>
         <file>resources/qml/components/CameraGrid.qml</file>
         <file>resources/qml/components/CameraTile.qml</file>
@@ -46,10 +48,12 @@
         <file>resources/qml/components/popups/AddCameraPopup.qml</file>
         <file>resources/qml/components/popups/OnvifDiscoveryPopup.qml</file>
         <file>resources/qml/components/popups/RestartPopup.qml</file>
-        <file>resources/qml/components/popups/AboutPopup.qml</file>
-        <file>resources/qml/components/popups/CameraStatusPopup.qml</file>
+        <file>resources/qml/components/popups/AboutWindow.qml</file>
+        <file>resources/qml/components/popups/CameraHealthPopup.qml</file>
         <file>resources/qml/components/popups/SettingsPopup.qml</file>
         <file>resources/qml/components/popups/ConfigEditorPopup.qml</file>
+        <file>resources/qml/components/popups/ConfigEditorTab.qml</file>
+        <file>resources/qml/components/popups/UsersTab.qml</file>
         <file>resources/qml/components/popups/ShortcutHelpPopup.qml</file>
 
         <!-- NEW Timeline Components -->

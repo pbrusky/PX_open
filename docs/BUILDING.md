@@ -1,6 +1,6 @@
 # Building from source
 
-Target for 1.1.0: **Qt 6.12.1 LTS** and **FFmpeg 9.1**.
+Target for 1.1.1: **Qt 6.12.1 LTS** and **FFmpeg 9.1**.
 
 ## Prerequisites
 
@@ -60,9 +60,9 @@ python3 -m venv venv
 source venv/bin/activate
 pip install --upgrade pip
 pip install psutil PyYAML pyinstaller cryptography requests
-python3 -m PyInstaller --onefile --clean --name PX_Frigate_Server_1.1.0 frigate_server.py
-export PX_OPEN_VERSION=1.1.0
-./dist/PX_Frigate_Server_1.1.0
+python3 -m PyInstaller --onefile --clean --name PX_Frigate_Server_1.1.1 frigate_server.py
+export PX_OPEN_VERSION=1.1.1
+./dist/PX_Frigate_Server_1.1.1
 ```
 
 ## Debian package
@@ -72,7 +72,7 @@ From the repo root with a Release binary:
 ```bash
 export QT_ROOT="$HOME/Qt/6.12.1/gcc_64"
 export SRC_BIN="$HOME/PX_open/client/build/px_open"
-export VERSION="1.1.0"
+export VERSION="1.1.1"
 export FFMPEG_ROOT="$HOME/Downloads/ffmpeg-n9.1-latest-linux64-gpl-shared-9.1"
 export PKG_CONFIG_LIBDIR="$FFMPEG_ROOT/lib/pkgconfig"
 bash packaging/package_deb.sh

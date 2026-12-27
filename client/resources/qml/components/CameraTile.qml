@@ -1,5 +1,6 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
+import QtQuick.Dialogs
 import PxOpen 1.0
 import "qrc:/app/resources/qml/js/CameraUtils.js" as CameraUtils
 
@@ -30,6 +31,11 @@ Item {
 
     property real originalX: 0
     property real originalY: 0
+
+    // Main-stream snapshot state
+    property string snapshotPath: ""
+    property var mainSnapshotQueue: null
+    property int snapshotWaitTicks: 0
 
     property bool isOnline: cameraName !== "" && frameQueue !== null
 
@@ -141,7 +147,14 @@ Item {
         visible: frameQueue === null
     }
 
+    // Hidden item used only to grab a frame from the main-stream queue.
     CameraVideoItem {
+        id: mainSnapshotVideo
+        visible: false
+    }
+
+    CameraVideoItem {
+        id: tileVideo
         anchors.fill: parent
         queue: frameQueue
         visible: frameQueue !== null
@@ -161,7 +174,7 @@ Item {
             anchors.centerIn: parent
             text: "Connecting…"
             color: "#aaaaaa"
-            font.pixelSize: 14
+            font.pixelSize: 13
         }
     }
 
@@ -263,19 +276,85 @@ Item {
         onRemoveRequested: {
             tile.handleRemove()
         }
+        onSnapshotRequested: {
+            var cam = (tile.cameraName !== "" ? tile.cameraName : "camera")
+                      .toString().replace(/[^\w\-]+/g, "_")
+            snapshotDialog.selectedFile = "file:///" + cam + "_"
+                                          + Qt.formatDateTime(new Date(), "yyyyMMdd_HHmmss")
+                                          + ".jpg"
+            snapshotDialog.open()
+        }
+    }
+
+    FileDialog {
+        id: snapshotDialog
+        title: "Save camera snapshot"
+        fileMode: FileDialog.SaveFile
+        nameFilters: ["JPEG image (*.jpg)"]
+        defaultSuffix: "jpg"
+        onAccepted: {
+            var path = selectedFile.toString()
+            if (path.indexOf("file:///") === 0)
+                path = path.substring(8)
+            else if (path.indexOf("file://") === 0)
+                path = path.substring(7)
+            snapshotPath = decodeURIComponent(path)
+
+            tileOverlay.snapshotStatus = "Opening main stream…"
+            snapshotStatusTimer.restart()
+            mainSnapshotQueue = (frigateRef && typeof frigateRef.getFullscreenQueue === "function")
+                                ? frigateRef.getFullscreenQueue(tile.cameraName) : null
+            mainSnapshotVideo.queue = mainSnapshotQueue
+            snapshotWaitTicks = 0
+            mainSnapshotWaitTimer.restart()
+        }
+    }
+
+    Timer {
+        id: mainSnapshotWaitTimer
+        interval: 120
+        repeat: true
+        onTriggered: {
+            snapshotWaitTicks++
+            var ready = mainSnapshotQueue
+                        && typeof mainSnapshotQueue.hasFrames === "function"
+                        && mainSnapshotQueue.hasFrames()
+            if (ready) {
+                stop()
+                var ok = mainSnapshotVideo.saveSnapshot(snapshotPath)
+                tileOverlay.snapshotStatus = ok ? "Saved" : "Save failed"
+                snapshotStatusTimer.restart()
+            } else if (snapshotWaitTicks >= 80) {
+                stop()
+                tileOverlay.snapshotStatus = "Main stream timed out"
+                snapshotStatusTimer.restart()
+            } else {
+                return
+            }
+            mainSnapshotVideo.queue = null
+            mainSnapshotQueue = null
+            if (frigateRef && typeof frigateRef.stopFullscreenStream === "function")
+                frigateRef.stopFullscreenStream(tile.cameraName)
+        }
+    }
+
+    Timer {
+        id: snapshotStatusTimer
+        interval: 2000
+        onTriggered: tileOverlay.snapshotStatus = ""
     }
 
     Rectangle {
         id: infoPanel
-        anchors.top: parent.top
-        anchors.topMargin: 30
-        anchors.right: parent.right
-        anchors.rightMargin: 4
-        width: Math.min(240, parent.width - 8)
-        height: infoCol.implicitHeight + 20
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 4
+        anchors.left: parent.left
+        anchors.leftMargin: 4
+        width: Math.min(140, parent.width - 8)
+        height: infoCol.implicitHeight + 16
         radius: 6
-        color: "#000000DD"
-        border.color: "#555555"
+        color: "#FC000000"
+        border.color: "#777777"
         border.width: 1
         z: 400
         visible: tile.infoPanelVisible
@@ -285,41 +364,44 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 10
-            spacing: 6
+            anchors.margins: 8
+            spacing: 5
 
             Text { text: tile.cameraName; color: "white"; font.pixelSize: 14; font.bold: true }
             Rectangle { width: parent.width; height: 1; color: "#444444" }
 
             Row {
                 width: parent.width
-                Text { width: 80; text: "Codec"; color: "#E0E0E0"; font.pixelSize: 13; style: Text.Outline; styleColor: "#000000" }
-                Text { text: tile.codecLabel(); color: "white"; font.pixelSize: 12 }
+                Text { width: 54; text: "Codec"; color: "#9AA0A6"; font.pixelSize: 10 }
+                Text { width: parent.width - 54; text: tile.codecLabel(); color: "white"; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
             }
             Row {
                 width: parent.width
-                Text { width: 80; text: "Decoding"; color: "#E0E0E0"; font.pixelSize: 13; style: Text.Outline; styleColor: "#000000" }
+                Text { width: 54; text: "Decoding"; color: "#9AA0A6"; font.pixelSize: 10 }
                 Text {
+                    width: parent.width - 54
                     text: tile.decodeLabel()
                     color: tile.decodeLabel() === "Software" ? "#FFB74D"
                           : tile.decodeLabel() !== "—" ? "#81C784" : "#AAAAAA"
-                    font.pixelSize: 12
+                    font.pixelSize: 11
+                    font.bold: true
+                    elide: Text.ElideRight
                 }
             }
             Row {
                 width: parent.width
-                Text { width: 80; text: "Resolution"; color: "#E0E0E0"; font.pixelSize: 13; style: Text.Outline; styleColor: "#000000" }
-                Text { text: tile.resolution !== "" ? tile.resolution : "—"; color: "white"; font.pixelSize: 12 }
+                Text { width: 54; text: "Resolution"; color: "#9AA0A6"; font.pixelSize: 10 }
+                Text { width: parent.width - 54; text: tile.resolution !== "" ? tile.resolution : "—"; color: "white"; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
             }
             Row {
                 width: parent.width
-                Text { width: 80; text: "FPS"; color: "#E0E0E0"; font.pixelSize: 13; style: Text.Outline; styleColor: "#000000" }
-                Text { text: tile.fps > 0 ? tile.fps.toFixed(1) : "—"; color: "white"; font.pixelSize: 12 }
+                Text { width: 54; text: "FPS"; color: "#9AA0A6"; font.pixelSize: 10 }
+                Text { width: parent.width - 54; text: tile.fps > 0 ? tile.fps.toFixed(1) : "—"; color: "white"; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
             }
             Row {
                 width: parent.width
-                Text { width: 80; text: "Bitrate"; color: "#E0E0E0"; font.pixelSize: 13; style: Text.Outline; styleColor: "#000000" }
-                Text { text: tile.bitrateKbps > 0 ? (tile.bitrateKbps + " kbps") : "—"; color: "white"; font.pixelSize: 12 }
+                Text { width: 54; text: "Bitrate"; color: "#9AA0A6"; font.pixelSize: 10 }
+                Text { width: parent.width - 54; text: tile.bitrateKbps > 0 ? (tile.bitrateKbps + " kbps") : "—"; color: "white"; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
             }
         }
     }

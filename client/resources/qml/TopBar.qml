@@ -26,37 +26,120 @@ Item {
     signal aboutRequested()
     signal settingsRequested()
 
-    component LargeMenuItem: MenuItem {
-        implicitWidth: 280
-        implicitHeight: 52
-        contentItem: Text {
+    //
+    // Reusable menu item component
+    //
+    component MenuRow: Item {
+        property string text: ""
+        property bool hovered: false
+        signal clicked()
+
+        width: 260
+        height: 48
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 4
+            color: hovered ? NxStyle.accent : "transparent"
+        }
+
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: parent.left
+            anchors.leftMargin: 16
             text: parent.text
             color: parent.hovered ? "#FFFFFF" : "#E0E0E0"
-            font.pixelSize: 17
-            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: 16
         }
-        background: Rectangle {
-            color: parent.hovered ? NxStyle.accent : "transparent"
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            onEntered: parent.hovered = true
+            onExited: parent.hovered = false
+            onClicked: parent.clicked()
         }
     }
 
     //
-    // Right‑click menu on server name
+    // Reusable separator
     //
-    Menu {
-        id: serverNameContextMenu
-        x: serverNameContainer.x
-        y: serverNameContainer.height
-        topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
+    component MenuSep: Rectangle {
+        width: 260
+        height: 1
+        color: "#444444"
+    }
 
-        LargeMenuItem {
-            text: "Add Camera"
-            onTriggered: topbarWrapper.addCameraRequested()
+    //
+    // Main menu popup (replaces Menu)
+    //
+    Popup {
+        id: menuPopup
+        x: menuButton.x
+        y: menuButton.y + menuButton.height + 4
+        width: 280
+        height: column1.height + 20
+        padding: 10
+        background: Rectangle {
+            color: "#2A2A2A"
+            border.color: "#444444"
+            border.width: 1
+            radius: 6
         }
 
-        LargeMenuItem {
-            text: "Disconnect"
-            onTriggered: topbarWrapper.disconnectRequested()
+        Column {
+            id: column1
+            spacing: 4
+
+            MenuRow {
+                text: "Settings"
+                onClicked: { menuPopup.close(); topbarWrapper.settingsRequested() }
+            }
+            MenuRow {
+                text: "Disconnect"
+                onClicked: { menuPopup.close(); topbarWrapper.disconnectRequested() }
+            }
+            MenuSep {}
+            MenuRow {
+                text: "About"
+                onClicked: { menuPopup.close(); topbarWrapper.aboutRequested() }
+            }
+            MenuRow {
+                text: "Exit"
+                onClicked: { menuPopup.close(); topbarWrapper.exitRequested() }
+            }
+        }
+    }
+
+    //
+    // Server name context menu (replaces Menu)
+    //
+    Popup {
+        id: serverNameContextMenu
+        x: serverNameContainer.x
+        y: serverNameContainer.y + serverNameContainer.height
+        width: 280
+        height: column2.height + 20
+        padding: 10
+        background: Rectangle {
+            color: "#2A2A2A"
+            border.color: "#444444"
+            border.width: 1
+            radius: 6
+        }
+
+        Column {
+            id: column2
+            spacing: 4
+
+            MenuRow {
+                text: "Add Camera"
+                onClicked: { serverNameContextMenu.close(); topbarWrapper.addCameraRequested() }
+            }
+            MenuRow {
+                text: "Disconnect"
+                onClicked: { serverNameContextMenu.close(); topbarWrapper.disconnectRequested() }
+            }
         }
     }
 
@@ -68,7 +151,7 @@ Item {
     }
 
     //
-    // Double‑click topbar to toggle fullscreen
+    // Double-click topbar to toggle fullscreen
     //
     MouseArea {
         id: topbarDoubleClickArea
@@ -123,39 +206,7 @@ Item {
     }
 
     //
-    // Main menu popup
-    //
-    Menu {
-        id: menuPopup
-        x: menuButton.x
-        y: menuButton.y + menuButton.height + 4
-        topPadding: 10; bottomPadding: 10; leftPadding: 10; rightPadding: 10
-
-        LargeMenuItem {
-            text: "Settings"
-            onTriggered: topbarWrapper.settingsRequested()
-        }
-
-        LargeMenuItem {
-            text: "Disconnect"
-            onTriggered: topbarWrapper.disconnectRequested()
-        }
-
-        MenuSeparator {}
-
-        LargeMenuItem {
-            text: "About"
-            onTriggered: topbarWrapper.aboutRequested()
-        }
-
-        LargeMenuItem {
-            text: "Exit"
-            onTriggered: topbarWrapper.exitRequested()
-        }
-    }
-
-    //
-    // Right‑side window controls
+    // Right-side window controls
     //
     Row {
         id: buttonRow
@@ -164,13 +215,8 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 8
 
-        //
-        // Server name
-        //
         Rectangle {
             id: serverNameContainer
-            // Size against the whole top bar, not the button row (whose width
-            // depends on this item) so long names are not truncated.
             width: Math.min(serverNameText.implicitWidth + 24,
                             Math.max(160, topbarWrapper.width - 220))
             height: parent.height
@@ -199,9 +245,6 @@ Item {
             }
         }
 
-        //
-        // Minimize
-        //
         Rectangle {
             id: minimizeButton
             width: 28
@@ -219,21 +262,16 @@ Item {
             }
 
             MouseArea {
-                id: minimizeMouseArea
                 anchors.fill: parent
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton
                 preventStealing: true
-
                 onEntered: minimizeButton.hovered = true
                 onExited: minimizeButton.hovered = false
                 onClicked: topbarWrapper.minimizeRequested()
             }
         }
 
-        //
-        // Maximize / Restore
-        //
         Rectangle {
             id: maximizeRestoreButton
             width: 28
@@ -257,7 +295,6 @@ Item {
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton
                 preventStealing: true
-
                 onEntered: maximizeRestoreButton.hovered = true
                 onExited: maximizeRestoreButton.hovered = false
                 onClicked: {
@@ -272,9 +309,6 @@ Item {
             }
         }
 
-        //
-        // Exit
-        //
         Rectangle {
             id: exitButton
             width: 28
@@ -296,11 +330,10 @@ Item {
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton
                 preventStealing: true
-
                 onEntered: exitButton.hovered = true
                 onExited: exitButton.hovered = false
                 onClicked: topbarWrapper.exitRequested()
             }
         }
     }
-}
+}   

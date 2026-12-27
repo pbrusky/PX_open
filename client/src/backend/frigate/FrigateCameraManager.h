@@ -25,7 +25,9 @@ public:
                    const QString& mainUrl,
                    const QString& subUrl,
                    bool record);
-    void editCamera(const QString& id, const QString& url);
+    void editCamera(const QString& id,
+                    const QString& url,
+                    const QString& subUrl = QString());
     void removeCamera(const QString& id);
 
     bool isCameraOnline(const QString& id) const;
@@ -35,6 +37,7 @@ public:
     QVariantList getCameraList() const;
     QVariantMap getCameraMetadata(const QString& id) const;
     void loadModuleInformation();
+    void checkRestartStatus();
 
     void loadFrigateConfig();
     void saveFrigateConfig(const QString& content, bool restart = true);
@@ -53,18 +56,18 @@ signals:
                                    QString status,
                                    QString systemId,
                                    QString moduleId);
+    void restartStatusResult(bool running);
 
     void frigateConfigLoaded(bool ok, QString content, QString path, QString message);
     void frigateConfigSaved(bool ok, QString message);
     void go2rtcConfigLoaded(bool ok, QString content, QString path, QString message);
     void go2rtcConfigSaved(bool ok, QString message);
 
-private slots: // Private slots should be declared after signals (convention)
+private slots:
     void refreshCameraStats();
     void applyStatsPayload(const QByteArray& data);
 
 private:
-    // ADDED: Declaration for the helper function to parse RTSP URLs
     void parseRtspUrl(const QString& url, QString& username, QString& password, QString& ip);
 
     QString m_server;
@@ -77,6 +80,11 @@ private:
     QHash<QString, bool> m_cameraOnline;
     QVariantList m_cameraList;
     QHash<QString, QVariantMap> m_cameraMetadata;
+
+    // Backoff / debounce
+    int     m_consecutiveFailures = 0;
+    qint64  m_lastFailLogMs = 0;
+    bool    m_loadPending = false;
 };
 
-#endif // FRIGATECAMERAMANAGER_H
+#endif // FRIGATECAMERAMANAGER_H   

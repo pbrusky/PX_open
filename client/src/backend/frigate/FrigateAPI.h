@@ -38,7 +38,9 @@ public:
 
     Q_INVOKABLE void loadCameras();
     Q_INVOKABLE void addCamera(const QString& id, const QString& mainUrl, const QString& subUrl, bool record);
-    Q_INVOKABLE void editCamera(const QString& id, const QString& url);
+    Q_INVOKABLE void editCamera(const QString& id,
+                                const QString& url,
+                                const QString& subUrl = QString());
     Q_INVOKABLE void removeCamera(const QString& id);
     Q_INVOKABLE bool isCameraOnline(const QString& id) const;
     Q_INVOKABLE QVariantList getCameraList() const;
@@ -60,6 +62,7 @@ public:
     Q_INVOKABLE QString cameraResolution(const QString& cameraName, bool fullscreen = false) const;
     Q_INVOKABLE double cameraFps(const QString& cameraName, bool fullscreen = false) const;
     Q_INVOKABLE int cameraBitrateKbps(const QString& cameraName, bool fullscreen = false) const;
+    Q_INVOKABLE qint64 cameraLastFrameAgeMs(const QString& cameraName, bool fullscreen = false) const;
     Q_INVOKABLE QString cameraCodec(const QString& cameraName, bool fullscreen = false) const;
     Q_INVOKABLE QString cameraHwDevice(const QString& cameraName, bool fullscreen = false) const;
     Q_INVOKABLE bool cameraUsingHw(const QString& cameraName, bool fullscreen = false) const;
@@ -75,6 +78,7 @@ public:
                                          bool dayRange = false);
     Q_INVOKABLE void loadRecordingsForDay(const QString& cameraId, qint64 afterSec, qint64 beforeSec);
     Q_INVOKABLE void loadEventsRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec);
+    Q_INVOKABLE void pollRecentEvents(qint64 afterSec, qint64 beforeSec);
     Q_INVOKABLE void loadMotionActivityRange(const QString& cameraId, qint64 afterSec, qint64 beforeSec);
 
     Q_INVOKABLE void loadRecordingDays(const QString& cameraId);
@@ -94,12 +98,23 @@ public:
     Q_INVOKABLE void stopPlayback(const QString& cameraId);
 
     Q_INVOKABLE void loadModuleInformation();
+    Q_INVOKABLE void checkRestartStatus();
     Q_INVOKABLE void testRtsp(const QString& url);
 
     Q_INVOKABLE void loadFrigateConfig();
     Q_INVOKABLE void saveFrigateConfig(const QString& content, bool restart = true);
     Q_INVOKABLE void loadGo2rtcConfig();
     Q_INVOKABLE void saveGo2rtcConfig(const QString& content, bool restart = true);
+
+    // Frigate user management (unauthenticated/internal port 5000 has admin role).
+    Q_INVOKABLE void loadUsers();
+    Q_INVOKABLE void addUser(const QString& username, const QString& password,
+                             const QString& role);
+    Q_INVOKABLE void deleteUser(const QString& username);
+
+    // Object classes reported by Frigate, used for event/notification filters.
+    Q_INVOKABLE void loadLabels(bool force = false);
+    Q_INVOKABLE QStringList getLabels() const;
 
     /** Download Frigate clip.mp4 for [startSec, endSec] to savePath on disk. */
     Q_INVOKABLE void exportClip(const QString& cameraId, qint64 startSec, qint64 endSec,
@@ -116,6 +131,7 @@ signals:
     void cameraAddResult(bool ok, QString message);
     void cameraEditResult(bool ok, QString message);
     void cameraRemoveResult(bool ok, QString message);
+    void restartStatusResult(bool running);
 
     void cameraOnline(QString id);
     void cameraOffline(QString id);
@@ -137,10 +153,12 @@ signals:
     void recordingsLoaded(const QString& cameraId, const QVariantList& segments);
     void recordingsRefreshFinished(const QString& cameraId);
     void eventsLoaded(const QString& cameraId, const QVariantList& events);
+    void recentEventsLoaded(const QVariantList& events);
     void motionActivityLoaded(const QString& cameraId, const QVariantList& points);
     void recordingDaysLoaded(const QString& cameraId, const QStringList& days);
 
     void playbackPositionChanged(const QString& cameraId, qint64 positionMs);
+    void playbackFramePts(const QString& cameraId, qint64 ptsMs);
     void playbackStarted(const QString& cameraId);
     void playbackStopped(const QString& cameraId);
     void playbackError(const QString& cameraId, const QString& message);
@@ -157,6 +175,10 @@ signals:
     void frigateConfigSaved(bool ok, QString message);
     void go2rtcConfigLoaded(bool ok, QString content, QString path, QString message);
     void go2rtcConfigSaved(bool ok, QString message);
+
+    void usersLoaded(const QVariantList& users);
+    void userOperationResult(bool ok, QString message);
+    void labelsLoaded(const QStringList& labels);
 
     void exportProgress(qint64 received, qint64 total, qint64 estimated);
     void exportFinished(bool ok, QString message, QString path);
@@ -175,6 +197,8 @@ private:
     FrigateOnvif* m_onvif = nullptr;
 
     QNetworkAccessManager* m_exportNet = nullptr;
+    QNetworkAccessManager* m_usersNet = nullptr;
+    QStringList m_labels;
     QNetworkReply* m_exportReply = nullptr;
     QFile* m_exportFile = nullptr;
     QString m_exportPath;

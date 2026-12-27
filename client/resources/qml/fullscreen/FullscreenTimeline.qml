@@ -21,7 +21,8 @@ Rectangle {
     property real viewStartTs: 0
     property real viewEndTs: 0
     readonly property real minViewSpan: 30
-    readonly property real maxViewSpan: 7 * 24 * 3600
+    // Allow wheel zoom-out to reach the first recording day, not just a week.
+    readonly property real maxViewSpan: 365 * 24 * 3600
     readonly property real defaultViewSpan: 24 * 3600
 
     property bool _viewLock: false
@@ -30,7 +31,6 @@ Rectangle {
     property bool _hoverEmitPending: false
     property bool _pendingHoverValue: false
     property bool _activated: false
-    property bool _backendDrivesPlayhead: false
     property bool followLive: true
     readonly property int maxMotionPoints: 800
 
@@ -129,10 +129,11 @@ Rectangle {
     property real endTs: 0
     property bool isPlayback: false
     property bool playbackPaused: false
-    property bool playbackReversed: false
-    property real reversePositionMs: 0
     property real playbackSpeed: 1
     property real hoverTsMs: -1
+    property string hoverThumbnailSource: ""
+    property string hoverThumbnailEventId: ""
+    property var failedHoverThumbIds: ({})
     property real currentTimeMs: Date.now()
     property real playheadTsMs: 0
 
@@ -160,17 +161,17 @@ Rectangle {
 
     function skipPlayback(deltaMs) {
         var id = timeline.playbackCameraId()
-        if (!frigateRef || id === "" || typeof frigateRef.currentPosition !== "function")
+        if (!frigateRef || id === "")
             return
-        var pos = Number(frigateRef.currentPosition(id)) || 0
+        // currentPosition() only holds the last seek in the backend. Use the
+        // locally advanced playhead for the actual current position.
+        var pos = playbackPositionMs
+        if (pos <= 0)
+            return
         timeline.seekRequested(pos + deltaMs)
     }
 
     function togglePlaybackPause() {
-        if (playbackReversed) {
-            playbackReversed = false
-            reverseTimer.stop()
-        }
         var id = timeline.playbackCameraId()
         timeline.playbackPaused = !timeline.playbackPaused
         if (frigateRef && typeof frigateRef.setPlaybackPaused === "function" && id !== "")
@@ -184,41 +185,33 @@ Rectangle {
             frigateRef.setPlaybackSpeed(id, speed)
     }
 
-    function toggleReversePlayback() {
-        if (playbackReversed) {
-            playbackReversed = false
-            reverseTimer.stop()
+    // Show the event image nearest the hovered time, like NX Witness.
+    function updateHoverThumbnail() {
+        if (!(hoverTsMs > 0) || !events || events.length === 0) {
+            hoverThumbnailSource = ""
+            hoverThumbnailEventId = ""
             return
         }
-        var id = timeline.playbackCameraId()
-        if (!frigateRef || id === "" || typeof frigateRef.currentPosition !== "function")
-            return
-        reversePositionMs = Number(frigateRef.currentPosition(id)) || 0
-        if (reversePositionMs <= 0)
-            return
-        playbackReversed = true
-        reverseTimer.start()
-    }
-
-    Timer {
-        id: reverseTimer
-        interval: 500
-        repeat: true
-        running: false
-        onTriggered: {
-            if (!timeline.playbackReversed || !timeline.isPlayback) {
-                timeline.playbackReversed = false
-                stop()
-                return
-            }
-            var stepMs = 500 * Math.max(1, timeline.playbackSpeed)
-            timeline.reversePositionMs = Math.max(0, timeline.reversePositionMs - stepMs)
-            timeline.seekRequested(timeline.reversePositionMs)
-            if (timeline.reversePositionMs <= 0) {
-                timeline.playbackReversed = false
-                stop()
+        var best = null
+        var bestDelta = Infinity
+        for (var i = 0; i < events.length; ++i) {
+            var ev = events[i]
+            var t = Number(ev.start || 0)
+            if (t > 100000000000)
+                t = t / 1000
+            var delta = Math.abs(t * 1000 - hoverTsMs)
+            if (delta < bestDelta) {
+                bestDelta = delta
+                best = ev
             }
         }
+        var evId = best ? ("" + (best.id || "")) : ""
+        var url = (best && bestDelta <= 300000 && !timeline.failedHoverThumbIds[evId])
+                  ? ("" + (best.thumbnail || best.snapshot || "")) : ""
+        if (evId !== hoverThumbnailEventId)
+            hoverThumbnailEventId = evId
+        if (url !== hoverThumbnailSource)
+            hoverThumbnailSource = url
     }
 
     function updatePlayhead() {
@@ -300,7 +293,7 @@ Rectangle {
         refreshing = true
         var nowSec = Math.floor(Date.now() / 1000)
         if (typeof frigateRef.loadRecordingsRange === "function")
-            frigateRef.loadRecordingsRange(id, nowSec - 6 * 3600, nowSec)
+            frigateRef.loadRecordingsRange(id, nowSec - 24 * 3600, nowSec)
         else if (typeof frigateRef.loadRecordings === "function")
             frigateRef.loadRecordings(id)
     }
@@ -356,7 +349,7 @@ Rectangle {
     }
 
     Timer {
-        interval: 1000
+        interval: 200
         running: _activated
         repeat: true
         onTriggered: {
@@ -368,20 +361,58 @@ Rectangle {
         }
     }
 
-    Timer {
-        interval: 250
-        running: _activated && !collapsed && isPlayback && playbackPositionMs > 0 && !_backendDrivesPlayhead
-        repeat: true
-        onTriggered: {
-            var next = playbackPositionMs + interval
-            var endMs = dataEndBound() * 1000
-            if (endMs > 0 && next > endMs)
-                next = endMs
-            if (Math.abs(next - playbackPositionMs) > 1) {
-                playbackPositionMs = next
-                updatePlayhead()
-            }
+    // The decoder reports the media time of frames it actually produced.
+    // Re-anchor after a seek or when a new clip resets PTS; otherwise the
+    // playhead is the anchor plus elapsed frame time, so it cannot outrun a
+    // download- or decode-bound video at high playback speeds.
+    property real ptsAnchorPosMs: 0
+    property real ptsAnchorFrameMs: -1
+    property real lastFramePtsMs: -1
+
+    function resetPtsAnchor() {
+        ptsAnchorFrameMs = -1
+        lastFramePtsMs = -1
+    }
+
+    function applyFramePts(ptsMs) {
+        ptsMs = Number(ptsMs) || 0
+        if (ptsAnchorFrameMs < 0 || ptsMs < lastFramePtsMs) {
+            ptsAnchorFrameMs = ptsMs
+            ptsAnchorPosMs = playbackPositionMs
         }
+        lastFramePtsMs = ptsMs
+        var next = ptsAnchorPosMs + (ptsMs - ptsAnchorFrameMs)
+        if (Math.abs(next - playbackPositionMs) > 1) {
+            playbackPositionMs = next
+            updatePlayhead()
+            ensurePlayheadVisible()
+        }
+    }
+
+    // During playback nothing follows the playhead. If it walks out of the
+    // current view, pan the view so the marker stays on screen instead of
+    // being clamped to the edge by timestampToX().
+    function ensurePlayheadVisible() {
+        if (_viewLock || !isPlayback || playheadTsMs <= 0)
+            return
+        var s = effectiveStartTs()
+        var e = effectiveEndTs()
+        if (!(e > s))
+            return
+        var t = playheadTsMs / 1000
+        if (t >= s && t <= e)
+            return
+
+        var span = e - s
+        _viewLock = true
+        if (t > e) {
+            viewStartTs = t - span * 0.1
+            viewEndTs = viewStartTs + span
+        } else {
+            viewEndTs = t + span * 0.1
+            viewStartTs = viewEndTs - span
+        }
+        _viewLock = false
     }
 
     // Safety net: a superseded or failed day request can leave the loading
@@ -395,6 +426,39 @@ Rectangle {
                 timelineLoading = false
                 refreshing = false
             }
+        }
+    }
+
+    // Load data for whatever range the user zooms or pans into. Frigate only
+    // returns detail for requested ranges, so the visible span drives it.
+    property real rangeReqStart: 0
+    property real rangeReqEnd: 0
+
+    Timer {
+        id: rangeLoadTimer
+        interval: 500
+        repeat: false
+        onTriggered: {
+            var s = effectiveStartTs()
+            var e = effectiveEndTs()
+            if (!(e > s))
+                return
+            var pad = Math.max(60, (e - s) * 0.1)
+            var rs = Math.floor(s - pad)
+            var re = Math.ceil(e + pad)
+            if (Math.abs(rs - rangeReqStart) < 120 && Math.abs(re - rangeReqEnd) < 120)
+                return
+            rangeReqStart = rs
+            rangeReqEnd = re
+            var id = cameraId !== "" ? cameraId : cameraName
+            if (!frigateRef || id === "")
+                return
+            if (typeof frigateRef.loadRecordingsRange === "function")
+                frigateRef.loadRecordingsRange(id, rs, re)
+            if (typeof frigateRef.loadEventsRange === "function")
+                frigateRef.loadEventsRange(id, rs, re)
+            if (typeof frigateRef.loadMotionActivityRange === "function")
+                frigateRef.loadMotionActivityRange(id, rs, re)
         }
     }
 
@@ -452,9 +516,10 @@ Rectangle {
                 return
             var list = segments || []
 
-            // Live and day views share one backend. Ignore data belonging to
-            // the other mode so a late response cannot erase the current view.
-            if (_fixedDayMode && list.length > 0) {
+            // Ignore a late response for a range that does not overlap the
+            // current view. This applies to live, day, and zoomed ranges so
+            // older recordings are accepted when the view is over older days.
+            if (list.length > 0) {
                 var overlaps = false
                 for (var i = 0; i < list.length; i++) {
                     var s = Number(list[i].start)
@@ -465,10 +530,6 @@ Rectangle {
                     }
                 }
                 if (!overlaps)
-                    return
-            } else if (!_fixedDayMode && list.length > 0) {
-                var lastEnd = Number(list[list.length - 1].end)
-                if (lastEnd < Date.now() / 1000 - 6 * 3600)
                     return
             }
 
@@ -527,11 +588,18 @@ Rectangle {
         function onPlaybackPositionChanged(id, posMs) {
             if (id !== cameraId && id !== cameraName)
                 return
-            _backendDrivesPlayhead = false
+            // A seek emits this before any frames from the new position.
+            resetPtsAnchor()
             if (Math.abs(posMs - playbackPositionMs) > 1) {
                 playbackPositionMs = posMs
                 updatePlayhead()
             }
+        }
+
+        function onPlaybackFramePts(id, ptsMs) {
+            if (id !== cameraId && id !== cameraName)
+                return
+            applyFramePts(ptsMs)
         }
 
         function onExportProgress(received, total, estimated) {
@@ -614,11 +682,8 @@ Rectangle {
 
     onIsPlaybackChanged: {
         if (!isPlayback) {
-            _backendDrivesPlayhead = false
             followLive = true
             playbackPaused = false
-            playbackReversed = false
-            reverseTimer.stop()
             playbackSpeed = 1
             updatePlayhead()
         } else {
@@ -633,6 +698,9 @@ Rectangle {
             activate()
     }
 
+    onViewStartTsChanged: { if (_activated) rangeLoadTimer.restart() }
+    onViewEndTsChanged: { if (_activated) rangeLoadTimer.restart() }
+
     function normalizeSec(t) {
         t = Number(t || 0)
         if (t > 100000000000)
@@ -640,20 +708,57 @@ Rectangle {
         return t
     }
 
+    // Widen the available range to the days Frigate reports as having
+    // recordings, so wheel zoom-out can reach the first recording day even
+    // when only the most recent 24h of detail is cached.
+    function recordingDayBounds() {
+        var list = recordingDays || []
+        if (_fixedDayMode || list.length === 0)
+            return null
+        var first = 0
+        var last = 0
+        for (var i = 0; i < list.length; ++i) {
+            var parts = String(list[i]).split("-")
+            if (parts.length < 3)
+                continue
+            var t = new Date(Number(parts[0]), Number(parts[1]) - 1,
+                             Number(parts[2])).getTime() / 1000
+            if (!isFinite(t))
+                continue
+            if (first <= 0 || t < first)
+                first = t
+            if (t + 86400 > last)
+                last = t + 86400
+        }
+        return first > 0 ? { s: first, e: last } : null
+    }
+
     function dataStartBound() {
+        var ds = 0
         if (dataStartTs > 0)
-            return dataStartTs
-        if (endTs > startTs)
-            return startTs
-        return Date.now() / 1000 - defaultViewSpan
+            ds = dataStartTs
+        else if (endTs > startTs)
+            ds = startTs
+        else
+            ds = Date.now() / 1000 - defaultViewSpan
+        var days = recordingDayBounds()
+        if (days && days.s < ds)
+            ds = days.s
+        return ds
     }
 
     function dataEndBound() {
+        var de = 0
         if (dataEndTs > dataStartTs)
-            return dataEndTs
-        if (endTs > startTs)
-            return endTs
-        return Date.now() / 1000
+            de = dataEndTs
+        else if (endTs > startTs)
+            de = endTs
+        else
+            de = Date.now() / 1000
+        var days = recordingDayBounds()
+        if (days && days.e > de)
+            de = days.e
+        return de
     }
 
     function applyDefaultView() {
@@ -760,13 +865,36 @@ Rectangle {
             motionPoints = points
             return
         }
-        var step = points.length / maxMotionPoints
-        var out = []
-        var i
-        for (i = 0; i < maxMotionPoints; ++i) {
-            var idx = Math.min(points.length - 1, Math.floor(i * step))
-            out.push(points[idx])
+
+        // Bucket by time and keep the strongest sample in each bucket.
+        // Index decimation loses peaks and produces uneven spacing at wide
+        // zoom levels.
+        function secOf(p) {
+            var t = Number(p.start || p.start_time || 0)
+            return t > 100000000000 ? t / 1000 : t
         }
+        var first = secOf(points[0])
+        var last = secOf(points[points.length - 1])
+        var span = Math.max(1, last - first)
+        var bucketSec = Math.max(1, Math.ceil(span / maxMotionPoints))
+
+        var out = []
+        var key = -1
+        var best = null
+        for (var i = 0; i < points.length; ++i) {
+            var p = points[i]
+            var k = Math.floor(secOf(p) / bucketSec)
+            if (k !== key) {
+                if (best)
+                    out.push(best)
+                key = k
+                best = p
+            } else if (Number(p.motion || 0) > Number(best.motion || 0)) {
+                best = p
+            }
+        }
+        if (best)
+            out.push(best)
         motionPoints = out
     }
 
@@ -976,7 +1104,6 @@ Rectangle {
         calendarOpen: timeline.calendarOpen
         isPlayback: timeline.isPlayback
         playbackPaused: timeline.playbackPaused
-        playbackReversed: timeline.playbackReversed
         playbackSpeed: timeline.playbackSpeed
         exportBusy: timeline.exportBusy
         exportPercent: timeline.exportPercent
@@ -1000,7 +1127,6 @@ Rectangle {
         onCancelExportRequested: timeline.cancelExport()
         onSkipRequested: function(deltaMs) { timeline.skipPlayback(deltaMs) }
         onTogglePauseRequested: timeline.togglePlaybackPause()
-        onToggleReverseRequested: timeline.toggleReversePlayback()
         onSpeedSelected: function(speed) { timeline.selectPlaybackSpeed(speed) }
     }
 
@@ -1035,6 +1161,7 @@ Rectangle {
         onRefreshRequested: timeline.requestRecordingsRefresh()
         onHoverTimeChanged: function(tsMs) {
             timeline.hoverTsMs = tsMs
+            timeline.updateHoverThumbnail()
             cursorLine.visible = tsMs > 0
             if (tsMs > 0)
                 cursorLine.x = track.x + timeline.timestampToX(tsMs) - 1
@@ -1049,6 +1176,13 @@ Rectangle {
         x: track.x + timestampToX(playheadTsMs) - width / 2
         visible: !collapsed && playheadTsMs > 0
         z: 80
+
+        // Glide the live playhead between clock ticks. Disabled during
+        // playback so seeks and reverse playback stay instantaneous.
+        Behavior on x {
+            enabled: !timeline.isPlayback
+            NumberAnimation { duration: 200; easing.type: Easing.Linear }
+        }
         Rectangle {
             width: 3
             anchors.horizontalCenter: parent.horizontalCenter
@@ -1076,6 +1210,43 @@ Rectangle {
         opacity: 0.9
         visible: false
         z: 40
+    }
+
+    Rectangle {
+        id: hoverThumb
+        width: 160
+        height: 96
+        x: Math.max(4, Math.min(parent.width - width - 4,
+                                track.x + timestampToX(hoverTsMs) - width / 2))
+        y: track.y - height - 6
+        color: "#000000"
+        border.color: "#6A8AFF"
+        border.width: 1
+        radius: 4
+        visible: !collapsed && hoverTsMs > 0 && hoverThumbnailSource !== ""
+                 && hoverThumbImage.status === Image.Ready
+        z: 150
+
+        Image {
+            id: hoverThumbImage
+            anchors.fill: parent
+            anchors.margins: 2
+            source: hoverThumbnailSource
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: false
+            onStatusChanged: {
+                if (status === Image.Error && hoverThumbnailEventId.length) {
+                    var next = ({})
+                    var old = timeline.failedHoverThumbIds || ({})
+                    for (var k in old)
+                        next[k] = old[k]
+                    next[hoverThumbnailEventId] = true
+                    timeline.failedHoverThumbIds = next
+                    hoverThumbnailSource = ""
+                }
+            }
+        }
     }
 
     TimelineCalendarPopup {

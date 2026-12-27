@@ -1,5 +1,39 @@
 # Troubleshooting & FAQ
 
+## Dialogs
+
+**I clicked a menu item but no dialog appeared.**
+
+Dialogs open as separate desktop windows, not as overlays in the main window.
+Check behind the main window, on the taskbar, or on another monitor. Each
+window has its own title bar and Close button; the title-bar X works too.
+
+---
+
+## Users tab
+
+**User list or add/delete fails with 403 or an error message.**
+
+User management calls Frigate's `/api/users` endpoint without a JWT login. It
+works on Frigate's internal unauthenticated port (usually 5000). If PX Open is
+connected to the authenticated port (8971) with auth enabled, Frigate requires
+an admin token and will refuse the request. Connect via port 5000 on a trusted
+LAN, or manage users in Frigate's own UI. The built-in `admin` user cannot be
+deleted from the Users tab.
+
+---
+
+## Event notifications
+
+**No notification popups appear.**
+
+- Notifications are off by default — enable **Settings → General → Event notifications**.
+- Check the label filter and minimum score; both must match for a popup to show.
+- Only events received after the client starts are shown, and each event ID appears once.
+- Popups are frameless windows at the bottom-right of the desktop; check that corner, and that another always-on-top window isn't covering them.
+
+---
+
 ## Discovery
 
 **No servers appear in the discovery list.**
@@ -80,13 +114,22 @@ different auth method. FFmpeg must be installed and on `PATH` for this feature.
 
 **Playback controls are missing.**
 
-Hover over the expanded timeline to reveal the status bar. It provides skip,
-pause/play, reverse, and speed buttons.
+Hover over the expanded timeline to reveal the status bar. It provides
+backward-skip (`−10s`, `−1s`), pause/play, and speed buttons (`1×`–`16×`).
+Returning to live is done with **L** or the fullscreen top bar.
 
-**Reverse playback stops immediately.**
+**The video briefly pauses during playback.**
 
-Reverse stepping starts from the current position; if the position is at (or
-near) the start of the recording, there is nothing to step back through.
+Long recordings are played as hourly clips. While the next clip is downloaded
+and prepared, the video holds on its last frame for a few seconds. The playhead
+also holds during that gap, so it resumes at the same position as the video
+rather than running ahead of it. Speed and pause settings carry over to the new
+clip.
+
+**The playhead does not move.**
+
+The playhead advances only while recorded frames are being presented. If the
+video is stalled, paused, or still loading, the playhead stays put by design.
 
 **Export shows `est.` and never reaches 100%.**
 
@@ -147,7 +190,7 @@ LD_LIBRARY_PATH=/opt/px-open/lib ldd /opt/px-open/bin/px_open | grep "not found"
 
 **About shows "unknown" version.**
 
-Place `version.txt` next to the executable (it should contain `1.1.0`). The
+Place `version.txt` next to the executable (it should contain `1.1.1`). The
 server module reads the same file for discovery and About reporting.
 
 **Installer output has the wrong version.**

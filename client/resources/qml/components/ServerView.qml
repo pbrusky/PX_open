@@ -177,9 +177,24 @@ Item {
         mainWindow.popupManager.openPopup("qrc:/app/resources/qml/components/popups/RemoveCameraPopup.qml", { frigateRef: root.frigateRef, cameraId: cameraId, popupManager: mainWindow.popupManager, gridHost: root })
     }
 
-    function openEditCameraPopup(cameraId, rtspUrl, username, password) {
+    function openEditCameraPopup(cameraId, rtspUrl, username, password, mainUrlArg, subUrlArg) {
         if (!mainWindow || !mainWindow.popupManager) return
-        mainWindow.popupManager.openPopup("qrc:/app/resources/qml/components/popups/EditCameraPopup.qml", { frigateRef: root.frigateRef, cameraId: cameraId, rtspUrl: rtspUrl, username: username, password: password, popupManager: mainWindow.popupManager })
+        var mainUrl = mainUrlArg || rtspUrl || ""
+        var subUrl = subUrlArg || rtspUrl || ""
+        var user = username || ""
+        var pass = password || ""
+        var list = mainWindow.cameraList || []
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].id === cameraId) {
+                var cam = list[i]
+                mainUrl = mainUrlArg || cam.mainUrl || cam.rtsp || rtspUrl || ""
+                subUrl = subUrlArg || cam.subUrl || cam.rtsp || rtspUrl || ""
+                user = user || cam.username || ""
+                pass = pass || cam.password || ""
+                break
+            }
+        }
+        mainWindow.popupManager.openPopup("qrc:/app/resources/qml/components/popups/EditCameraPopup.qml", { frigateRef: root.frigateRef, cameraId: cameraId, rtspUrl: subUrl, mainUrl: mainUrl, subUrl: subUrl, username: user, password: pass, popupManager: mainWindow.popupManager })
     }
 
     function loadGridTimelineData() {

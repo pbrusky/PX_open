@@ -96,10 +96,8 @@ def update_go2rtc_streams(cam_id, main_url, sub_url):
 
     print(f"[go2rtc] Updated streams: {cam_id}, {cam_id}_main")
 
-    if save_yaml(GO2RTC_CONFIG_PATH, cfg):
-        restart_go2rtc()
-        return True
-    return False
+    # Restart is coordinated by frigate_server.py after the HTTP reply.
+    return save_yaml(GO2RTC_CONFIG_PATH, cfg)
 
 def update_frigate_camera(cam_id, main_url, sub_url, record=True):
     backup_file(FRIGATE_CONFIG_PATH)
@@ -162,12 +160,14 @@ def edit_camera(cam_id, rtsp_url, rtsp_sub=None, record=True):
 
     go2_ok = update_go2rtc_streams(cam_id, main_url, sub_url)
     fr_ok = update_frigate_camera(cam_id, main_url, sub_url, record)
-    restart_ok = restart_frigate() if fr_ok else False
+    ok = go2_ok and fr_ok
 
     return {
         "event": "cameraEditResult",
-        "status": "ok" if (go2_ok and fr_ok and restart_ok) else "error",
+        "status": "ok" if ok else "error",
+        "ok": ok,
+        "restarting": ok,
         "message": f"Camera {cam_id} updated",
         "go2rtc": go2_ok,
-        "frigate_restart": restart_ok
+        "frigate": fr_ok
     }
